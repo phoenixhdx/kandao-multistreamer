@@ -1,0 +1,13 @@
+# Build artifacts
+build/
+*.apk
+*.apk.idsig
+*.keystore
+*.jks
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
