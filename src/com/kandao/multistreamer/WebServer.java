@@ -327,175 +327,240 @@ public class WebServer {
     private static String buildHtmlPage() {
         return "<!DOCTYPE html>\n" +
                 "<html lang=\"es\">\n<head>\n<meta charset=\"utf-8\">\n" +
-                "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n" +
-                "<title>Kandao MultiStreamer &amp; Control API</title>\n" +
+                "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n" +
+                "<meta name=\"theme-color\" content=\"#0b1120\">\n" +
+                "<title>Kandao MultiStreamer · PhoenixHDX</title>\n" +
                 "<style>\n" +
-                ":root{--bg:#0f172a;--card:#1e293b;--border:#334155;--text:#f1f5f9;--muted:#94a3b8;--accent:#38bdf8;--ok:#22c55e;--err:#ef4444;}\n" +
-                "*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);padding:16px;}\n" +
-                ".wrap{max-width:1120px;margin:0 auto;display:grid;gap:14px;}\n" +
-                ".header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 18px;}\n" +
-                "h1{margin:0;font-size:19px;display:flex;align-items:center;gap:10px;}\n" +
-                ".badge{font-size:12px;padding:4px 10px;border-radius:999px;font-weight:600;background:#334155;color:#cbd5e1;}\n" +
-                ".badge.on{background:rgba(34,197,94,.2);color:var(--ok);border:1px solid rgba(34,197,94,.4);}\n" +
-                ".badge.off{background:rgba(239,68,68,.2);color:var(--err);border:1px solid rgba(239,68,68,.4);}\n" +
-                ".meta{font-size:13px;color:var(--muted);margin-top:4px;}\n" +
-                ".tabs{display:flex;gap:8px;flex-wrap:wrap;}\n" +
-                ".tab{background:var(--card);color:var(--muted);border:1px solid var(--border);border-radius:10px;padding:9px 16px;font-weight:600;cursor:pointer;font-size:13px;}\n" +
-                ".tab.active{background:var(--accent);color:#0f172a;border-color:var(--accent);}\n" +
-                ".panel{display:none;gap:14px;}.panel.active{display:grid;}\n" +
+                ":root{--bg:#0b1120;--surface:#111827;--card:#162033;--card2:#0f172a;--border:#263449;--text:#f1f5f9;--muted:#94a3b8;--fire1:#f46036;--fire2:#ffb627;--accent:#38bdf8;--ok:#22c55e;--err:#ef4444;--r:14px;}\n" +
+                "*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}\n" +
+                "html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;max-width:100vw;overflow-x:hidden;}\n" +
+                "body{padding-bottom:calc(76px + env(safe-area-inset-bottom));}\n" +
+                ".topbar{position:sticky;top:0;z-index:40;background:rgba(11,17,32,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:12px 16px;}\n" +
+                ".topbar-in{max-width:1160px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;}\n" +
+                ".brand{display:flex;align-items:center;gap:10px;min-width:0;}\n" +
+                ".logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--fire1),var(--fire2));display:flex;align-items:center;justify-content:center;font-weight:800;color:#111827;font-size:17px;flex-shrink:0;box-shadow:0 4px 14px rgba(244,96,54,.35);}\n" +
+                ".brand-txt{min-width:0;}\n" +
+                ".brand-txt h1{margin:0;font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap;line-height:1.2;}\n" +
+                ".brand-txt .grad{background:linear-gradient(90deg,var(--fire1),var(--fire2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;}\n" +
+                ".meta{font-size:12px;color:var(--muted);margin-top:3px;word-break:break-word;}\n" +
+                ".pill-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}\n" +
+                ".pill{font-size:11px;padding:3px 9px;border-radius:999px;background:#1e293b;border:1px solid var(--border);color:#cbd5e1;font-weight:600;display:inline-flex;align-items:center;gap:5px;}\n" +
+                ".pill.ok{background:rgba(34,197,94,.14);color:#4ade80;border-color:rgba(34,197,94,.35);}\n" +
+                ".pill.err{background:rgba(239,68,68,.14);color:#f87171;border-color:rgba(239,68,68,.35);}\n" +
+                ".pill.fire{background:rgba(244,96,54,.15);color:#fdba74;border-color:rgba(244,96,54,.35);}\n" +
+                ".dot{width:7px;height:7px;border-radius:50%;background:currentColor;}\n" +
+                ".wrap{max-width:1160px;width:100%;margin:0 auto;padding:14px 14px 24px;display:grid;gap:14px;min-width:0;}\n" +
+                ".nav-bar{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;}\n" +
+                ".nav-btn{background:var(--card);color:var(--muted);border:1px solid var(--border);border-radius:10px;padding:10px 15px;font-weight:600;cursor:pointer;font-size:13px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;min-height:42px;}\n" +
+                ".nav-btn.active{background:linear-gradient(135deg,var(--fire1),var(--fire2));color:#0b1120;border-color:transparent;box-shadow:0 4px 12px rgba(244,96,54,.3);}\n" +
+                ".panel{display:none;gap:14px;min-width:0;max-width:100%;}.panel.active{display:grid;}\n" +
                 ".actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}\n" +
-                "button,a.btn{display:inline-flex;align-items:center;justify-content:center;border:none;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer;font-size:13px;color:#0f172a;background:var(--accent);text-decoration:none;}\n" +
-                "button.ok,a.btn.ok{background:var(--ok);color:#052e16;}button.err{background:var(--err);color:#fff;}button.sec,a.btn.sec{background:#334155;color:var(--text);}\n" +
-                "button:hover,a.btn:hover{filter:brightness(1.08)}\n" +
-                ".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;}\n" +
-                ".card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;}\n" +
-                "h2{margin:0 0 12px 0;font-size:15px;color:#e2e8f0;}\n" +
-                ".cam-url{font-family:ui-monospace,monospace;font-size:12px;background:#0b1220;padding:8px 10px;border-radius:6px;word-break:break-all;margin:8px 0;border:1px solid #1e293b;}\n" +
-                ".cam-picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-bottom:14px;}\n" +
-                ".cam-opt{display:flex;align-items:center;gap:10px;background:#0b1220;border:1px solid var(--border);border-radius:10px;padding:10px 12px;cursor:pointer;font-size:13px;color:var(--text);}\n" +
-                ".cam-opt input{width:17px;height:17px;accent-color:var(--accent);}\n" +
-                ".form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;}\n" +
-                "label.field{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted);}\n" +
-                "input,select{background:#0b1220;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:13px;}\n" +
-                ".toggle-row{display:flex;align-items:center;justify-content:space-between;background:#0b1220;border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;}\n" +
-                ".logs{font-family:ui-monospace,monospace;font-size:12px;background:#0b1220;border:1px solid var(--border);border-radius:8px;padding:12px;height:240px;overflow-y:auto;white-space:pre-wrap;color:#cbd5e1;}\n" +
-                ".toast{position:fixed;bottom:18px;right:18px;background:#0ea5e9;color:#082f49;padding:10px 16px;border-radius:8px;font-weight:600;display:none;z-index:99;}\n" +
-                "code{background:#0b1220;padding:2px 6px;border-radius:4px;font-size:12px;}\n" +
-                "</style>\n</head>\n<body>\n<div class=\"wrap\">\n" +
-                "  <div class=\"header\">\n" +
-                "    <div><h1>Kandao MultiStreamer <span id=\"stateBadge\" class=\"badge\">...</span></h1><div id=\"metaInfo\" class=\"meta\">Cargando...</div></div>\n" +
-                "    <div class=\"actions\">\n" +
-                "      <button class=\"ok\" onclick=\"apiPost('/api/start')\">Iniciar Streams</button>\n" +
-                "      <button class=\"err\" onclick=\"apiPost('/api/stop')\">Detener Streams</button>\n" +
-                "      <button class=\"sec\" onclick=\"refreshAll()\">Refrescar</button>\n" +
-                "    </div>\n" +
-                "  </div>\n" +
-                "  <div class=\"tabs\">\n" +
-                "    <button class=\"tab active\" onclick=\"switchTab('streams',this)\">Streams &amp; ONVIF</button>\n" +
-                "    <button class=\"tab\" onclick=\"switchTab('control',this)\">Control Kandao API</button>\n" +
-                "    <button class=\"tab\" onclick=\"switchTab('events',this)\">Eventos &amp; Sensores (SSE)</button>\n" +
-                "    <button class=\"tab\" onclick=\"switchTab('logs',this)\">Logs</button>\n" +
-                "  </div>\n" +
-                "\n" +
-                "  <div id=\"tab-streams\" class=\"panel active\">\n" +
-                "    <div><h2>Streams Activos</h2><div id=\"channelsGrid\" class=\"grid\"></div></div>\n" +
-                "    <div class=\"card\">\n" +
-                "      <div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:10px\">\n" +
-                "        <h2 style=\"margin:0\">Screenshots en Vivo (JPEG)</h2>\n" +
-                "        <button class=\"ok\" onclick=\"refreshSnapshots()\">Tomar Screenshots</button>\n" +
+                "button,a.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:none;border-radius:10px;padding:10px 14px;min-height:42px;font-weight:600;cursor:pointer;font-size:13px;color:#0b1120;background:linear-gradient(135deg,var(--fire1),var(--fire2));text-decoration:none;transition:transform .08s,filter .15s;}\n" +
+                "button:active,a.btn:active{transform:scale(.97);}\n" +
+                "button.ok,a.btn.ok{background:var(--ok);color:#052e16;}\n" +
+                "button.err{background:var(--err);color:#fff;}\n" +
+                "button.sec,a.btn.sec{background:#1e293b;color:var(--text);border:1px solid var(--border);}\n" +
+                "button.sm,a.btn.sm{padding:6px 10px;min-height:34px;font-size:12px;border-radius:8px;}\n" +
+                ".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;min-width:0;}\n" +
+                ".card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:15px;min-width:0;max-width:100%;overflow:hidden;}\n" +
+                ".card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;}\n" +
+                "h2{margin:0;font-size:15px;font-weight:700;color:#f8fafc;}\n" +
+                "h3{margin:14px 0 10px;font-size:13px;font-weight:700;color:#fdba74;text-transform:uppercase;letter-spacing:.6px;}\n" +
+                ".cam-thumb{width:100%;aspect-ratio:16/9;background:#020617;border-radius:10px;object-fit:contain;border:1px solid var(--border);margin:8px 0;display:block;}\n" +
+                ".cam-url{font-family:ui-monospace,SFMono-Regular,monospace;font-size:11.5px;background:var(--card2);padding:8px 10px;border-radius:8px;word-break:break-all;margin:8px 0;border:1px solid #1e293b;color:#cbd5e1;}\n" +
+                ".cam-picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-bottom:12px;}\n" +
+                ".cam-opt{display:flex;align-items:center;gap:10px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:11px 12px;cursor:pointer;font-size:13px;color:var(--text);min-height:46px;}\n" +
+                ".cam-opt input{width:19px;height:19px;accent-color:var(--fire1);flex-shrink:0;}\n" +
+                ".form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;}\n" +
+                "label.field{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted);font-weight:600;}\n" +
+                "input[type=text],input[type=number],input:not([type]),select{background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:15px;min-height:44px;width:100%;}\n" +
+                "input[type=range]{width:100%;accent-color:var(--fire1);height:32px;}\n" +
+                ".toggle-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:13px;min-height:46px;}\n" +
+                ".sw{position:relative;display:inline-block;width:44px;height:24px;flex-shrink:0;}\n" +
+                ".sw input{opacity:0;width:0;height:0;position:absolute;}\n" +
+                ".sw span{position:absolute;cursor:pointer;inset:0;background:#334155;border-radius:999px;transition:.2s;}\n" +
+                ".sw span:before{content:'';position:absolute;height:18px;width:18px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.2s;}\n" +
+                ".sw input:checked+span{background:linear-gradient(135deg,var(--fire1),var(--fire2));}\n" +
+                ".sw input:checked+span:before{transform:translateX(20px);}\n" +
+                ".logs{font-family:ui-monospace,SFMono-Regular,monospace;font-size:11.5px;background:#050a14;border:1px solid var(--border);border-radius:10px;padding:10px;width:100%;max-width:100%;min-width:0;height:220px;overflow-y:auto;overflow-x:hidden;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;color:#cbd5e1;line-height:1.45;}\n" +
+                ".toast{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:linear-gradient(135deg,var(--fire1),var(--fire2));color:#0b1120;padding:10px 18px;border-radius:999px;font-weight:700;font-size:13px;display:none;z-index:99;box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:90vw;text-align:center;}\n" +
+                "code{background:#0b1220;padding:2px 6px;border-radius:5px;font-size:12px;color:#fde68a;}\n" +
+                "@media (max-width:720px){\n" +
+                "  .topbar{padding:10px 12px;}\n" +
+                "  .topbar-actions{width:100%;display:grid;grid-template-columns:1fr 1fr auto;gap:8px;}\n" +
+                "  .nav-bar{position:fixed;bottom:0;left:0;right:0;z-index:50;background:rgba(11,17,32,.97);backdrop-filter:blur(12px);border-top:1px solid var(--border);padding:6px 6px calc(6px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,1fr);gap:4px;}\n" +
+                "  .nav-btn{flex-direction:column;gap:2px;padding:6px 4px;min-height:50px;font-size:11px;border-radius:10px;justify-content:center;border:none;background:transparent;}\n" +
+                "  .nav-btn .ico{font-size:16px;line-height:1;}\n" +
+                "  .wrap{padding:10px 10px 24px;}\n" +
+                "  .grid,.form-grid{grid-template-columns:1fr;}\n" +
+                "}\n" +
+                "@media (min-width:721px){body{padding-bottom:24px;}.toast{bottom:22px;}}\n" +
+                "</style>\n</head>\n<body>\n" +
+                "<header class=\"topbar\">\n" +
+                "  <div class=\"topbar-in\">\n" +
+                "    <div class=\"brand\">\n" +
+                "      <div class=\"logo\">🔥</div>\n" +
+                "      <div class=\"brand-txt\">\n" +
+                "        <h1>Kandao <span class=\"grad\">MultiStreamer</span> <span id=\"stateBadge\" class=\"pill\"><span class=\"dot\"></span>...</span></h1>\n" +
+                "        <div id=\"metaPills\" class=\"pill-row\"></div>\n" +
                 "      </div>\n" +
-                "      <div id=\"snapGrid\" class=\"grid\"><div class=\"meta\">Presioná 'Tomar Screenshots' para capturar un JPEG de cada cámara activa.</div></div>\n" +
                 "    </div>\n" +
-                "    <div class=\"card\"><h2>ONVIF Profile S (Cam 2 + Cam 3 Fisheye Raw) &amp; RTSP / Snapshots</h2><div id=\"onvifBox\" class=\"meta\">Cargando...</div></div>\n" +
+                "    <div class=\"actions topbar-actions\">\n" +
+                "      <button class=\"ok\" onclick=\"apiPost('/api/start')\">▶ Iniciar</button>\n" +
+                "      <button class=\"err\" onclick=\"apiPost('/api/stop')\">■ Detener</button>\n" +
+                "      <button class=\"sec\" onclick=\"refreshAll()\" title=\"Refrescar\">↻</button>\n" +
+                "    </div>\n" +
+                "  </div>\n" +
+                "</header>\n" +
+                "<main class=\"wrap\">\n" +
+                "  <nav class=\"nav-bar\">\n" +
+                "    <button class=\"nav-btn active\" onclick=\"switchTab('streams',this)\"><span class=\"ico\">🎥</span><span>Streams</span></button>\n" +
+                "    <button class=\"nav-btn\" onclick=\"switchTab('config',this)\"><span class=\"ico\">⚙️</span><span>Config</span></button>\n" +
+                "    <button class=\"nav-btn\" onclick=\"switchTab('control',this)\"><span class=\"ico\">🎛️</span><span>Kandao</span></button>\n" +
+                "    <button class=\"nav-btn\" onclick=\"switchTab('events',this)\"><span class=\"ico\">🎙️</span><span>Eventos</span></button>\n" +
+                "    <button class=\"nav-btn\" onclick=\"switchTab('logs',this)\"><span class=\"ico\">📜</span><span>Logs</span></button>\n" +
+                "  </nav>\n" +
+                "\n" +
+                "  <section id=\"tab-streams\" class=\"panel active\">\n" +
                 "    <div class=\"card\">\n" +
-                "      <h2>Cámaras Disponibles y Configuración Persistente</h2>\n" +
+                "      <div class=\"card-head\"><h2>Cámaras Activas</h2><button class=\"sec sm\" onclick=\"refreshSnapshots()\">📸 Actualizar vistas</button></div>\n" +
+                "      <div id=\"channelsGrid\" class=\"grid\"><div class=\"meta\">Cargando cámaras...</div></div>\n" +
+                "    </div>\n" +
+                "    <div class=\"card\">\n" +
+                "      <div class=\"card-head\"><h2>ONVIF Profile S · RTSP + AAC · Reloj NTP</h2><button class=\"sec sm\" onclick=\"apiPost('/api/clock/sync')\">⏱ Sync NTP</button></div>\n" +
+                "      <div id=\"onvifBox\" class=\"meta\">Cargando...</div>\n" +
+                "    </div>\n" +
+                "  </section>\n" +
+                "\n" +
+                "  <section id=\"tab-config\" class=\"panel\">\n" +
+                "    <div class=\"card\">\n" +
+                "      <div class=\"card-head\"><h2>Cámaras y Video H.264</h2></div>\n" +
                 "      <div id=\"camPicker\" class=\"cam-picker\">Cargando cámaras...</div>\n" +
                 "      <div class=\"form-grid\">\n" +
-                "        <label class=\"field\">Puerto TCP Base<input id=\"cfgBasePort\" type=\"number\" min=\"1024\" max=\"65000\"></label>\n" +
-                "        <label class=\"field\">Resolución<select id=\"cfgRes\"><option value=\"1920x1080\">1920x1080 (1080p)</option><option value=\"1280x720\">1280x720 (720p)</option><option value=\"3840x2160\">3840x2160 (4K - MJPEG)</option><option value=\"640x480\">640x480 (VGA)</option></select></label>\n" +
+                "        <label class=\"field\">Resolución<select id=\"cfgRes\"><option value=\"1920x1080\">1920×1080 (1080p)</option><option value=\"1280x720\">1280×720 (720p)</option><option value=\"3840x2160\">3840×2160 (4K MJPEG)</option><option value=\"640x480\">640×480 (VGA)</option></select></label>\n" +
                 "        <label class=\"field\">Formato<select id=\"cfgFormat\"><option value=\"h264\">H.264 Hardware (RTSP + fMP4 + TCP)</option><option value=\"mjpeg\">HTTP MJPEG</option></select></label>\n" +
                 "        <label class=\"field\">Estrategia<select id=\"cfgStrategy\"><option value=\"logical\">logical (3 streams en 1 sesión)</option><option value=\"separate\">separate</option></select></label>\n" +
                 "        <label class=\"field\">Bitrate H.264 (Mbps)<input id=\"cfgBitrate\" type=\"number\" min=\"1\" max=\"20\"></label>\n" +
                 "        <label class=\"field\">FPS<input id=\"cfgFps\" type=\"number\" min=\"10\" max=\"30\"></label>\n" +
-                "        <label class=\"field\">Nombre de red (mDNS / Windows)<input id=\"cfgName\"></label>\n" +
-                "        <label class=\"field\">Servidor NTP (reloj sync)<input id=\"cfgNtp\" placeholder=\"pool.ntp.org o IP local\"></label>\n" +
+                "        <label class=\"field\">Perfil H.264<select id=\"cfgH264Profile\"><option value=\"baseline\">Baseline (0 B-frames / min delay)</option><option value=\"main\">Main</option><option value=\"high\">High</option></select></label>\n" +
+                "        <label class=\"field\">Modo Bitrate<select id=\"cfgBitrateMode\"><option value=\"cbr\">CBR (baja latencia)</option><option value=\"vbr\">VBR (variable)</option></select></label>\n" +
+                "        <label class=\"field\">Keyframe / GOP (seg)<input id=\"cfgIFrame\" type=\"number\" min=\"1\" max=\"10\"></label>\n" +
+                "        <label class=\"field\">Puerto TCP Base<input id=\"cfgBasePort\" type=\"number\" min=\"1024\" max=\"65000\"></label>\n" +
+                "        <label class=\"field\">Puerto RTSP<input id=\"cfgRtspPort\" type=\"number\" min=\"1024\" max=\"65500\"></label>\n" +
+                "        <label class=\"field\">Nombre de red (mDNS / UPnP)<input id=\"cfgName\" type=\"text\"></label>\n" +
                 "      </div>\n" +
-                "      <div class=\"actions\" style=\"margin-top:14px\"><button onclick=\"saveConfig(true)\">Guardar y Aplicar</button><button class=\"sec\" onclick=\"saveConfig(false)\">Solo Guardar</button><button class=\"sec\" onclick=\"apiPost('/api/clock/sync')\">Sincronizar NTP ahora</button></div>\n" +
-                "    </div>\n" +
-                "  </div>\n" +
-                "\n" +
-                "  <div id=\"tab-control\" class=\"panel\">\n" +
-                "    <div class=\"card\">\n" +
-                "      <div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:12px\">\n" +
-                "        <h2 style=\"margin:0\">Parámetros Hardware Kandao (IKandaohidl + Audio)</h2>\n" +
-                "        <button class=\"sec\" onclick=\"loadControlState()\">Leer estado actual</button>\n" +
-                "      </div>\n" +
-                "      <div id=\"hidlBanner\" class=\"meta\" style=\"margin-bottom:12px\">Presioná 'Leer estado actual' para consultar la Kandao.</div>\n" +
+                "      <h3>Baja Latencia</h3>\n" +
                 "      <div class=\"form-grid\">\n" +
-                "        <label class=\"field\">WorkMode (Stitching / Tracking)\n" +
-                "          <select id=\"ctlWorkMode\" onchange=\"setParam('workMode',parseInt(this.value,10))\">\n" +
-                "            <option value=\"0\">0 - Bruto / Reposo</option><option value=\"1\">1 - Panorámico 360°</option><option value=\"2\">2 - Presentación</option><option value=\"3\">3 - Seguimiento Orador</option><option value=\"4\">4 - Cuadrícula</option>\n" +
-                "          </select>\n" +
-                "        </label>\n" +
-                "        <label class=\"field\">Compensación Exposición (EV): <span id=\"evLbl\">0</span>\n" +
-                "          <input id=\"ctlEv\" type=\"range\" min=\"-6\" max=\"6\" value=\"0\" oninput=\"document.getElementById('evLbl').textContent=(this.value/2)+' EV'\" onchange=\"setParam('evValue',parseInt(this.value,10))\">\n" +
-                "        </label>\n" +
-                "        <label class=\"field\">Volumen Parlante: <span id=\"volLbl\">0</span>\n" +
-                "          <input id=\"ctlVol\" type=\"range\" min=\"0\" max=\"15\" value=\"5\" oninput=\"document.getElementById('volLbl').textContent=this.value\" onchange=\"setParam('volume',parseInt(this.value,10))\">\n" +
-                "        </label>\n" +
+                "        <div class=\"toggle-row\"><span>Modo Ultra Baja Latencia</span><label class=\"sw\"><input type=\"checkbox\" id=\"cfgLowLatency\"><span></span></label></div>\n" +
+                "        <div class=\"toggle-row\"><span>Desactivar estabilización Camera2</span><label class=\"sw\"><input type=\"checkbox\" id=\"cfgDisableStab\"><span></span></label></div>\n" +
+                "        <div class=\"toggle-row\"><span>Fijar rango FPS Camera2</span><label class=\"sw\"><input type=\"checkbox\" id=\"cfgLockFps\"><span></span></label></div>\n" +
+                "        <label class=\"field\">Cola RTSP (frames, 2–24)<input id=\"cfgRtspQueue\" type=\"number\" min=\"2\" max=\"24\"></label>\n" +
+                "      </div>\n" +
+                "      <h3>Audio AAC en RTSP</h3>\n" +
+                "      <div class=\"form-grid\">\n" +
+                "        <div class=\"toggle-row\"><span>Audio AAC integrado</span><label class=\"sw\"><input type=\"checkbox\" id=\"cfgAudioEnabled\"><span></span></label></div>\n" +
+                "        <label class=\"field\">Frecuencia AAC<select id=\"cfgAudioRate\"><option value=\"48000\">48000 Hz</option><option value=\"44100\">44100 Hz</option><option value=\"16000\">16000 Hz</option></select></label>\n" +
+                "        <label class=\"field\">Canales<select id=\"cfgAudioCh\"><option value=\"1\">1 (Mono)</option><option value=\"2\">2 (Estéreo)</option></select></label>\n" +
+                "        <label class=\"field\">Bitrate Audio (kbps)<input id=\"cfgAudioBr\" type=\"number\" min=\"32\" max=\"256\"></label>\n" +
+                "      </div>\n" +
+                "      <h3>Reloj NTP y Sincronización RTCP</h3>\n" +
+                "      <div class=\"form-grid\">\n" +
+                "        <div class=\"toggle-row\"><span>Sincronización NTP activa</span><label class=\"sw\"><input type=\"checkbox\" id=\"cfgNtpEnabled\"><span></span></label></div>\n" +
+                "        <div class=\"toggle-row\"><span>RTCP Sender Reports (NTP 64-bit)</span><label class=\"sw\"><input type=\"checkbox\" id=\"cfgRtcpSr\"><span></span></label></div>\n" +
+                "        <label class=\"field\">Servidor NTP<input id=\"cfgNtp\" type=\"text\" placeholder=\"pool.ntp.org o IP local\"></label>\n" +
+                "        <label class=\"field\">Intervalo Sync NTP (seg)<input id=\"cfgNtpInt\" type=\"number\" min=\"10\" max=\"3600\"></label>\n" +
+                "      </div>\n" +
+                "      <div class=\"actions\" style=\"margin-top:16px\">\n" +
+                "        <button onclick=\"saveConfig(true)\">💾 Guardar y Aplicar</button>\n" +
+                "        <button class=\"sec\" onclick=\"saveConfig(false)\">Solo Guardar</button>\n" +
+                "        <button class=\"sec\" onclick=\"apiPost('/api/clock/sync')\">⏱ Sync NTP ahora</button>\n" +
+                "      </div>\n" +
+                "    </div>\n" +
+                "  </section>\n" +
+                "\n" +
+                "  <section id=\"tab-control\" class=\"panel\">\n" +
+                "    <div class=\"card\">\n" +
+                "      <div class=\"card-head\"><h2>Hardware Kandao (IKandaohidl)</h2><button class=\"sec sm\" onclick=\"loadControlState()\">↻ Leer estado</button></div>\n" +
+                "      <div id=\"hidlBanner\" class=\"meta\" style=\"margin-bottom:12px\">Tocá 'Leer estado' para consultar la Kandao.</div>\n" +
+                "      <div class=\"form-grid\">\n" +
+                "        <label class=\"field\">WorkMode<select id=\"ctlWorkMode\" onchange=\"setParam('workMode',parseInt(this.value,10))\">\n" +
+                "          <option value=\"0\">0 - Bruto / Reposo</option><option value=\"1\">1 - Panorámico 360°</option><option value=\"2\">2 - Presentación</option><option value=\"3\">3 - Seguimiento Orador</option><option value=\"4\">4 - Cuadrícula</option>\n" +
+                "        </select></label>\n" +
+                "        <label class=\"field\">Exposición (EV): <span id=\"evLbl\">0</span><input id=\"ctlEv\" type=\"range\" min=\"-6\" max=\"6\" value=\"0\" oninput=\"document.getElementById('evLbl').textContent=(this.value/2)+' EV'\" onchange=\"setParam('evValue',parseInt(this.value,10))\"></label>\n" +
+                "        <label class=\"field\">Volumen Parlante: <span id=\"volLbl\">0</span><input id=\"ctlVol\" type=\"range\" min=\"0\" max=\"15\" value=\"5\" oninput=\"document.getElementById('volLbl').textContent=this.value\" onchange=\"setParam('volume',parseInt(this.value,10))\"></label>\n" +
                 "        <label class=\"field\">Sensibilidad IA (0-2)<input id=\"ctlAiSens\" type=\"number\" min=\"0\" max=\"5\" onchange=\"setParam('aiSensitivityState',parseInt(this.value,10))\"></label>\n" +
                 "        <label class=\"field\">Focus / Zoom Virtual<input id=\"ctlFocus\" type=\"number\" onchange=\"setParam('focus',parseInt(this.value,10))\"></label>\n" +
                 "        <label class=\"field\">LEDs Físicos (keyLed)<input id=\"ctlLed\" type=\"number\" min=\"0\" max=\"10\" onchange=\"setParam('keyLed',parseInt(this.value,10))\"></label>\n" +
                 "      </div>\n" +
-                "      <div class=\"form-grid\" style=\"margin-top:12px\">\n" +
-                "        <div class=\"toggle-row\"><span>Mute Micrófono (HIDL)</span><input type=\"checkbox\" id=\"ctlMute\" onchange=\"setParam('muteState',this.checked?1:0)\"></div>\n" +
-                "        <div class=\"toggle-row\"><span>Mute Micrófono (Sistema)</span><input type=\"checkbox\" id=\"ctlSysMute\" onchange=\"setParam('sysMicMute',this.checked)\"></div>\n" +
-                "        <div class=\"toggle-row\"><span>FOV Lock</span><input type=\"checkbox\" id=\"ctlFovLock\" onchange=\"setParam('fovLock',this.checked?1:0)\"></div>\n" +
-                "        <div class=\"toggle-row\"><span>Espejo (Mirror)</span><input type=\"checkbox\" id=\"ctlMirror\" onchange=\"setParam('mirrorState',this.checked?1:0)\"></div>\n" +
-                "        <div class=\"toggle-row\"><span>Barra Panorámica</span><input type=\"checkbox\" id=\"ctlPano\" onchange=\"setParam('panoramaState',this.checked?1:0)\"></div>\n" +
-                "        <div class=\"toggle-row\"><span>Rotación 180°</span><input type=\"checkbox\" id=\"ctlRot\" onchange=\"setParam('rotationState',this.checked?1:0)\"></div>\n" +
-                "        <div class=\"toggle-row\"><span>Salida HDMI Switch</span><input type=\"checkbox\" id=\"ctlHdmi\" onchange=\"setParam('hdmiModeEnableSwitch',this.checked?1:0)\"></div>\n" +
-                "        <div class=\"toggle-row\"><span>Botón Home Habilitado</span><input type=\"checkbox\" id=\"ctlHome\" onchange=\"setParam('homeKeyEnable',this.checked)\"></div>\n" +
+                "      <div class=\"form-grid\" style=\"margin-top:10px\">\n" +
+                "        <div class=\"toggle-row\"><span>Mute Micrófono (HIDL)</span><label class=\"sw\"><input type=\"checkbox\" id=\"ctlMute\" onchange=\"setParam('muteState',this.checked?1:0)\"><span></span></label></div>\n" +
+                "        <div class=\"toggle-row\"><span>Mute Micrófono (Sistema)</span><label class=\"sw\"><input type=\"checkbox\" id=\"ctlSysMute\" onchange=\"setParam('sysMicMute',this.checked)\"><span></span></label></div>\n" +
+                "        <div class=\"toggle-row\"><span>FOV Lock</span><label class=\"sw\"><input type=\"checkbox\" id=\"ctlFovLock\" onchange=\"setParam('fovLock',this.checked?1:0)\"><span></span></label></div>\n" +
+                "        <div class=\"toggle-row\"><span>Espejo (Mirror)</span><label class=\"sw\"><input type=\"checkbox\" id=\"ctlMirror\" onchange=\"setParam('mirrorState',this.checked?1:0)\"><span></span></label></div>\n" +
+                "        <div class=\"toggle-row\"><span>Barra Panorámica</span><label class=\"sw\"><input type=\"checkbox\" id=\"ctlPano\" onchange=\"setParam('panoramaState',this.checked?1:0)\"><span></span></label></div>\n" +
+                "        <div class=\"toggle-row\"><span>Rotación 180°</span><label class=\"sw\"><input type=\"checkbox\" id=\"ctlRot\" onchange=\"setParam('rotationState',this.checked?1:0)\"><span></span></label></div>\n" +
+                "        <div class=\"toggle-row\"><span>Salida HDMI Switch</span><label class=\"sw\"><input type=\"checkbox\" id=\"ctlHdmi\" onchange=\"setParam('hdmiModeEnableSwitch',this.checked?1:0)\"><span></span></label></div>\n" +
+                "        <div class=\"toggle-row\"><span>Botón Home Habilitado</span><label class=\"sw\"><input type=\"checkbox\" id=\"ctlHome\" onchange=\"setParam('homeKeyEnable',this.checked)\"><span></span></label></div>\n" +
                 "      </div>\n" +
                 "      <div class=\"actions\" style=\"margin-top:12px\">\n" +
-                "        <input id=\"ctlCvCmd\" style=\"flex:1;min-width:220px\" placeholder=\"Comando CV UTF-8 para setKandaoHidlCvData...\">\n" +
-                "        <button onclick=\"setParam('cvCommand',document.getElementById('ctlCvCmd').value)\">Enviar CV Command</button>\n" +
+                "        <input id=\"ctlCvCmd\" type=\"text\" style=\"flex:1;min-width:200px\" placeholder=\"Comando CV UTF-8...\">\n" +
+                "        <button onclick=\"setParam('cvCommand',document.getElementById('ctlCvCmd').value)\">Enviar CV</button>\n" +
                 "      </div>\n" +
                 "    </div>\n" +
                 "    <div class=\"card\">\n" +
-                "      <h2>Puntos Salvados (Presets de Cámara &amp; ONVIF PTZ)</h2>\n" +
+                "      <div class=\"card-head\"><h2>Presets Guardados</h2><button class=\"sec sm\" onclick=\"loadPresets()\">↻</button></div>\n" +
                 "      <div class=\"actions\" style=\"margin-bottom:12px\">\n" +
-                "        <input id=\"presetName\" style=\"flex:1;min-width:200px\" placeholder=\"Nombre del punto (ej. Pizarrón, Mesa Principal, 360)...\">\n" +
-                "        <button class=\"ok\" onclick=\"saveCurrentPreset()\">Guardar Punto Actual</button>\n" +
-                "        <button class=\"sec\" onclick=\"loadPresets()\">Refrescar</button>\n" +
+                "        <input id=\"presetName\" type=\"text\" style=\"flex:1;min-width:180px\" placeholder=\"Nombre del punto (ej. Mesa, Pizarrón)...\">\n" +
+                "        <button class=\"ok\" onclick=\"saveCurrentPreset()\">+ Guardar</button>\n" +
                 "      </div>\n" +
-                "      <div id=\"presetsGrid\" class=\"grid\"><div class=\"meta\">Todavía no hay puntos salvados.</div></div>\n" +
+                "      <div id=\"presetsGrid\" class=\"grid\"><div class=\"meta\">Sin puntos guardados.</div></div>\n" +
                 "    </div>\n" +
                 "    <div class=\"card\">\n" +
-                "      <h2>Invocación Directa IKandaohidl (POST /api/kandao/invoke)</h2>\n" +
+                "      <div class=\"card-head\"><h2>Invocar IKandaohidl</h2></div>\n" +
                 "      <div class=\"form-grid\">\n" +
-                "        <label class=\"field\">Método HIDL<select id=\"invMethod\"><option value=\"\">-- Cargá estado para listar métodos --</option></select></label>\n" +
-                "        <label class=\"field\">Argumentos JSON (ej. [1] o [])<input id=\"invArgs\" value=\"[]\"></label>\n" +
+                "        <label class=\"field\">Método<select id=\"invMethod\"><option value=\"\">-- Cargar estado --</option></select></label>\n" +
+                "        <label class=\"field\">Args JSON<input id=\"invArgs\" type=\"text\" value=\"[]\"></label>\n" +
                 "      </div>\n" +
-                "      <div class=\"actions\" style=\"margin-top:10px\"><button onclick=\"invokeHidl()\">Ejecutar método HIDL</button></div>\n" +
-                "      <div id=\"invOut\" class=\"logs\" style=\"height:120px;margin-top:10px\"></div>\n" +
+                "      <div class=\"actions\" style=\"margin-top:10px\"><button onclick=\"invokeHidl()\">Ejecutar</button></div>\n" +
+                "      <div id=\"invOut\" class=\"logs\" style=\"height:110px;margin-top:10px\"></div>\n" +
                 "    </div>\n" +
-                "  </div>\n" +
+                "  </section>\n" +
                 "\n" +
-                "  <div id=\"tab-events\" class=\"panel\">\n" +
+                "  <section id=\"tab-events\" class=\"panel\">\n" +
                 "    <div class=\"card\">\n" +
-                "      <h2>Stream de Eventos en Tiempo Real (SSE: /api/kandao/events/stream)</h2>\n" +
+                "      <div class=\"card-head\"><h2>Eventos en Vivo (SSE Audio DOA)</h2></div>\n" +
                 "      <div class=\"actions\" style=\"margin-bottom:10px\">\n" +
-                "        <button class=\"ok\" onclick=\"subscribeEvents(true,false)\">Suscribir Callbacks HIDL (HAL/SEI/CV)</button>\n" +
-                "        <button onclick=\"subscribeEvents(true,true)\">Activar Polling Audio DOA (500ms)</button>\n" +
-                "        <button class=\"err\" onclick=\"subscribeEvents(false,false)\">Detener Polling</button>\n" +
-                "        <button class=\"sec\" onclick=\"toggleSse()\" id=\"sseBtn\">Conectar SSE</button>\n" +
-                "        <button class=\"sec\" onclick=\"document.getElementById('eventsBox').textContent=''\">Limpiar</button>\n" +
+                "        <button class=\"ok sm\" onclick=\"subscribeEvents(true,false)\">Callbacks HIDL</button>\n" +
+                "        <button class=\"sm\" onclick=\"subscribeEvents(true,true)\">Polling DOA 500ms</button>\n" +
+                "        <button class=\"err sm\" onclick=\"subscribeEvents(false,false)\">Detener</button>\n" +
+                "        <button class=\"sec sm\" onclick=\"toggleSse()\" id=\"sseBtn\">Conectar SSE</button>\n" +
+                "        <button class=\"sec sm\" onclick=\"document.getElementById('eventsBox').textContent=''\">Limpiar</button>\n" +
                 "      </div>\n" +
-                "      <div id=\"eventsBox\" class=\"logs\" style=\"height:260px\"></div>\n" +
+                "      <div id=\"eventsBox\" class=\"logs\"></div>\n" +
                 "    </div>\n" +
                 "    <div class=\"card\">\n" +
-                "      <div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px\"><h2 style=\"margin:0\">Snapshot JSON Completo (/api/kandao/state)</h2><button class=\"sec\" onclick=\"loadControlState()\">Refrescar</button></div>\n" +
-                "      <div id=\"sensorsJson\" class=\"logs\" style=\"height:200px\"></div>\n" +
+                "      <div class=\"card-head\"><h2>Estado JSON (/api/kandao/state)</h2><button class=\"sec sm\" onclick=\"loadControlState()\">↻</button></div>\n" +
+                "      <div id=\"sensorsJson\" class=\"logs\" style=\"height:180px\"></div>\n" +
                 "    </div>\n" +
-                "  </div>\n" +
+                "  </section>\n" +
                 "\n" +
-                "  <div id=\"tab-logs\" class=\"panel\">\n" +
-                "    <div class=\"card\"><h2>Logs del Servicio</h2><div id=\"logsBox\" class=\"logs\" style=\"height:380px\"></div></div>\n" +
-                "  </div>\n" +
-                "</div>\n" +
+                "  <section id=\"tab-logs\" class=\"panel\">\n" +
+                "    <div class=\"card\"><div class=\"card-head\"><h2>Logs del Servicio</h2><button class=\"sec sm\" onclick=\"refreshLogs()\">↻</button></div><div id=\"logsBox\" class=\"logs\" style=\"height:calc(100vh - 290px);min-height:240px\"></div></div>\n" +
+                "  </section>\n" +
+                "</main>\n" +
                 "<div id=\"toast\" class=\"toast\"></div>\n" +
                 "<script>\n" +
-                "let formLoaded=false, sseSource=null, lastChannels=[];\n" +
-                "function switchTab(id,btn){document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));document.getElementById('tab-'+id).classList.add('active');btn.classList.add('active');if(id==='control'||id==='events'){loadControlState();loadPresets();}}\n" +
-                "function refreshSnapshots(){const sg=document.getElementById('snapGrid');if(!lastChannels.length){sg.innerHTML='<div class=\"meta\">Sin cámaras activas.</div>';return;}const ts=Date.now();sg.innerHTML=lastChannels.map(c=>'<div class=\"card\" style=\"padding:10px\"><div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:6px\"><strong>Cam '+c.cameraId+'</strong><a class=\"btn sec\" style=\"padding:4px 8px\" href=\"'+c.snapshotUrl+'?t='+ts+'\" download=\"kandao_cam'+c.cameraId+'.jpg\">Descargar JPG</a></div><img src=\"'+c.snapshotUrl+'?t='+ts+'\" style=\"width:100%;border-radius:8px;background:#000;max-height:200px;object-fit:contain\"></div>').join('');}\n" +
-                "async function loadPresets(){const r=await fetch('/api/kandao/presets');const j=await r.json();const g=document.getElementById('presetsGrid');const list=j.presets||[];if(!list.length){g.innerHTML='<div class=\"meta\">Todavía no hay puntos salvados.</div>';return;}g.innerHTML=list.map(p=>'<div class=\"card\" style=\"padding:12px\"><div style=\"display:flex;justify-content:space-between;align-items:center\"><strong>'+p.name+'</strong><span class=\"badge\">'+p.id+'</span></div><div class=\"meta\" style=\"margin:6px 0\">'+JSON.stringify(p.params||{})+'</div><div class=\"actions\"><button class=\"ok\" onclick=\"applyPreset(\\''+p.id+'\\')\">Ir al punto</button><button class=\"err\" onclick=\"deletePreset(\\''+p.id+'\\')\">Borrar</button></div></div>').join('');}\n" +
+                "let formLoaded=false, sseSource=null, lastChannels=[], snapTick=Date.now();\n" +
+                "function switchTab(id,btn){document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));document.querySelectorAll('.nav-btn').forEach(t=>t.classList.remove('active'));document.getElementById('tab-'+id).classList.add('active');btn.classList.add('active');window.scrollTo(0,0);if(id==='control'||id==='events'){loadControlState();loadPresets();}if(id==='events'){loadEventsSnapshot();}if(id==='logs'){refreshLogs();}}\n" +
+                "async function loadEventsSnapshot(){try{const r=await fetch('/api/kandao/events');const j=await r.json();const box=document.getElementById('eventsBox');const evs=j.events||[];if(!box.textContent.trim()){box.textContent=evs.length?evs.map(e=>JSON.stringify(e)).join('\\n'):'Sin eventos todavía. Activá Callbacks HIDL o Polling DOA para recibir eventos en vivo.';}}catch(e){}}\n" +
+                "function refreshSnapshots(){snapTick=Date.now();document.querySelectorAll('img.cam-thumb').forEach(img=>{const base=img.dataset.base;if(base)img.src=base+'?t='+snapTick;});toast('Vistas actualizadas');}\n" +
+                "async function loadPresets(){const r=await fetch('/api/kandao/presets');const j=await r.json();const g=document.getElementById('presetsGrid');const list=j.presets||[];if(!list.length){g.innerHTML='<div class=\"meta\">Sin puntos guardados.</div>';return;}g.innerHTML=list.map(p=>'<div class=\"card\" style=\"padding:12px\"><div style=\"display:flex;justify-content:space-between;align-items:center\"><strong>'+p.name+'</strong><span class=\"pill\">'+p.id+'</span></div><div class=\"meta\" style=\"margin:6px 0\">'+JSON.stringify(p.params||{})+'</div><div class=\"actions\"><button class=\"ok sm\" onclick=\"applyPreset(\\''+p.id+'\\')\">Ir</button><button class=\"err sm\" onclick=\"deletePreset(\\''+p.id+'\\')\">Borrar</button></div></div>').join('');}\n" +
                 "async function saveCurrentPreset(){const nm=document.getElementById('presetName').value.trim();const cv=document.getElementById('ctlCvCmd').value.trim();const params={workMode:parseInt(document.getElementById('ctlWorkMode').value,10)||0,evValue:parseInt(document.getElementById('ctlEv').value,10)||0,volume:parseInt(document.getElementById('ctlVol').value,10)||5,fovLock:document.getElementById('ctlFovLock').checked?1:0,mirrorState:document.getElementById('ctlMirror').checked?1:0,panoramaState:document.getElementById('ctlPano').checked?1:0,rotationState:document.getElementById('ctlRot').checked?1:0};const foc=document.getElementById('ctlFocus').value;if(foc!=='')params.focus=parseInt(foc,10);if(cv)params.cvCommand=cv;await apiPost('/api/kandao/presets',{name:nm,captureCurrent:true,params:params});document.getElementById('presetName').value='';loadPresets();}\n" +
                 "async function applyPreset(id){await apiPost('/api/kandao/presets/apply',{id:id});loadControlState();}\n" +
                 "async function deletePreset(id){await apiPost('/api/kandao/presets/delete',{id:id});loadPresets();}\n" +
-                "function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2600);}\n" +
-                "function copyText(txt){navigator.clipboard.writeText(txt).then(()=>toast('Copiado')).catch(()=>toast(txt));}\n" +
-                "async function apiPost(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});const j=await r.json();toast(j.error||'OK');setTimeout(refreshAll,600);return j;}\n" +
+                "function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(()=>t.style.display='none',2400);}\n" +
+                "function copyText(txt){if(navigator.clipboard){navigator.clipboard.writeText(txt).then(()=>toast('Copiado')).catch(()=>toast(txt));}else{toast(txt);}}\n" +
+                "async function apiPost(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});const j=await r.json();toast(j.error||'OK');setTimeout(refreshAll,500);return j;}\n" +
                 "async function setParam(k,v){const r=await apiPost('/api/kandao/param',{[k]:v});document.getElementById('invOut').textContent=JSON.stringify(r,null,2);}\n" +
                 "async function invokeHidl(){const m=document.getElementById('invMethod').value;if(!m){toast('Elegí un método');return;}let args=[];try{args=JSON.parse(document.getElementById('invArgs').value||'[]');}catch(e){toast('JSON inválido');return;}const r=await apiPost('/api/kandao/invoke',{method:m,args:args});document.getElementById('invOut').textContent=JSON.stringify(r,null,2);}\n" +
                 "async function subscribeEvents(cb,poll){const r=await apiPost('/api/kandao/events/subscribe',{callbacks:cb,pollAudio:poll,intervalMs:500});if(!sseSource)toggleSse();return r;}\n" +
@@ -503,32 +568,38 @@ public class WebServer {
                 "async function loadControlState(){\n" +
                 "  const r=await fetch('/api/kandao/state');const j=await r.json();\n" +
                 "  document.getElementById('sensorsJson').textContent=JSON.stringify(j,null,2);\n" +
-                "  document.getElementById('hidlBanner').textContent=(j.hidlConnected?'IKandaohidl CONECTADO':'IKandaohidl: '+(j.hidlError||'no disponible'))+' | Callbacks: '+(j.callbacksSubscribed?'ON':'OFF')+' | Polling Audio: '+(j.audioPolling?'ON':'OFF');\n" +
+                "  document.getElementById('hidlBanner').textContent=(j.hidlConnected?'IKandaohidl CONECTADO':'IKandaohidl: '+(j.hidlError||'no disponible'))+' · Callbacks: '+(j.callbacksSubscribed?'ON':'OFF')+' · DOA: '+(j.audioPolling?'ON':'OFF');\n" +
                 "  if(j.systemAudio){const v=document.getElementById('ctlVol');v.max=j.systemAudio.maxVolume||15;v.value=j.systemAudio.volume||0;document.getElementById('volLbl').textContent=v.value;document.getElementById('ctlSysMute').checked=!!j.systemAudio.micMuted;}\n" +
                 "  if(j.params){const p=j.params;if(typeof p.workMode==='number')document.getElementById('ctlWorkMode').value=p.workMode;if(typeof p.evValue==='number'){document.getElementById('ctlEv').value=p.evValue;document.getElementById('evLbl').textContent=(p.evValue/2)+' EV';}document.getElementById('ctlMute').checked=p.muteState===1||p.muteState===true;document.getElementById('ctlFovLock').checked=p.fovLock===1||p.fovLock===true;document.getElementById('ctlMirror').checked=p.mirrorState===1||p.mirrorState===true;document.getElementById('ctlPano').checked=p.panoramaState===1||p.panoramaState===true;document.getElementById('ctlRot').checked=p.rotationState===1||p.rotationState===true;document.getElementById('ctlHdmi').checked=p.hdmiModeEnableSwitch===1||p.hdmiModeEnableSwitch===true;document.getElementById('ctlHome').checked=p.homeKeyEnable===1||p.homeKeyEnable===true;}\n" +
                 "  if(j.hidlMethods&&j.hidlMethods.length){const sel=document.getElementById('invMethod');if(sel.options.length<=1){sel.innerHTML=j.hidlMethods.map(sig=>{const name=sig.split('(')[0];return '<option value=\"'+name+'\">'+sig+'</option>';}).join('');}}\n" +
                 "}\n" +
                 "function getSelectedCameras(){return [...document.querySelectorAll('#camPicker input[type=checkbox]:checked')].map(c=>c.value).join(',');}\n" +
-                "async function saveConfig(apply){const cams=getSelectedCameras();if(!cams){toast('Seleccioná al menos una cámara');return;}await apiPost('/api/config',{cameras:cams,basePort:parseInt(document.getElementById('cfgBasePort').value,10)||5600,resolution:document.getElementById('cfgRes').value,format:document.getElementById('cfgFormat').value,strategy:document.getElementById('cfgStrategy').value,bitrateMbps:parseInt(document.getElementById('cfgBitrate').value,10)||3,fps:parseInt(document.getElementById('cfgFps').value,10)||25,serviceName:document.getElementById('cfgName').value.trim(),ntpServer:document.getElementById('cfgNtp').value.trim()||'pool.ntp.org',apply:apply});}\n" +
-                "function renderCameraPicker(available,selectedCsv){const selected=new Set((selectedCsv||'').split(',').map(x=>x.trim()).filter(Boolean));const box=document.getElementById('camPicker');if(!available||!available.length){box.innerHTML='<div>No se detectaron cámaras.</div>';return;}box.innerHTML=available.map(cam=>'<label class=\"cam-opt\"><input type=\"checkbox\" value=\"'+cam.id+'\" '+(selected.has(String(cam.id))?'checked':'')+'><span><strong>'+cam.label+'</strong></span></label>').join('');}\n" +
+                "async function saveConfig(apply){const cams=getSelectedCameras();if(!cams){toast('Seleccioná al menos una cámara');return;}await apiPost('/api/config',{cameras:cams,basePort:parseInt(document.getElementById('cfgBasePort').value,10)||5600,rtspPort:parseInt(document.getElementById('cfgRtspPort').value,10)||8554,resolution:document.getElementById('cfgRes').value,format:document.getElementById('cfgFormat').value,strategy:document.getElementById('cfgStrategy').value,bitrateMbps:parseInt(document.getElementById('cfgBitrate').value,10)||3,fps:parseInt(document.getElementById('cfgFps').value,10)||25,h264Profile:document.getElementById('cfgH264Profile').value,bitrateMode:document.getElementById('cfgBitrateMode').value,iFrameIntervalSec:parseInt(document.getElementById('cfgIFrame').value,10)||1,rtspQueueSize:parseInt(document.getElementById('cfgRtspQueue').value,10)||3,lowLatencyMode:document.getElementById('cfgLowLatency').checked,disableStabilization:document.getElementById('cfgDisableStab').checked,lockFpsRange:document.getElementById('cfgLockFps').checked,audioEnabled:document.getElementById('cfgAudioEnabled').checked,audioSampleRate:parseInt(document.getElementById('cfgAudioRate').value,10)||48000,audioChannels:parseInt(document.getElementById('cfgAudioCh').value,10)||1,audioBitrateKbps:parseInt(document.getElementById('cfgAudioBr').value,10)||96,ntpEnabled:document.getElementById('cfgNtpEnabled').checked,ntpServer:document.getElementById('cfgNtp').value.trim()||'pool.ntp.org',ntpSyncIntervalSec:parseInt(document.getElementById('cfgNtpInt').value,10)||60,rtcpSrEnabled:document.getElementById('cfgRtcpSr').checked,serviceName:document.getElementById('cfgName').value.trim(),apply:apply});}\n" +
+                "function renderCameraPicker(available,selectedCsv){const selected=new Set((selectedCsv||'').split(',').map(x=>x.trim()).filter(Boolean));const box=document.getElementById('camPicker');if(!available||!available.length){box.innerHTML='<div class=\"meta\">No se detectaron cámaras.</div>';return;}box.innerHTML=available.map(cam=>'<label class=\"cam-opt\"><input type=\"checkbox\" value=\"'+cam.id+'\" '+(selected.has(String(cam.id))?'checked':'')+'><span><strong>'+cam.label+'</strong></span></label>').join('');}\n" +
                 "async function refreshStatus(){\n" +
                 "  const r=await fetch('/api/status');const s=await r.json();\n" +
-                "  const b=document.getElementById('stateBadge');b.textContent=s.running?'ACTIVO':'DETENIDO';b.className='badge '+(s.running?'on':'off');\n" +
-                "  const clk=s.clock?(' | NTP: '+(s.clock.synced?(s.clock.ntpServer+' ('+s.clock.offsetMs+'ms, rtt '+s.clock.rttMs+'ms)'):'sin sync ('+s.clock.ntpServer+')')):'';\n" +
-                "  document.getElementById('metaInfo').textContent='IP: '+s.ip+' | mDNS: '+(s.mdnsRegistered?s.mdnsName:'off')+' | UPnP: '+(s.upnpActive?'ON':'off')+clk+' | '+s.summary;\n" +
+                "  const b=document.getElementById('stateBadge');b.innerHTML='<span class=\"dot\"></span>'+(s.running?'ACTIVO':'DETENIDO');b.className='pill '+(s.running?'ok':'err');\n" +
+                "  const pills=['<span class=\"pill\">🌐 '+s.ip+':'+s.webPort+'</span>'];\n" +
+                "  if(s.mdnsRegistered)pills.push('<span class=\"pill\">mDNS '+s.mdnsName+'</span>');\n" +
+                "  if(s.clock){pills.push(s.clock.synced?'<span class=\"pill ok\">⏱ NTP '+s.clock.offsetMs+'ms</span>':'<span class=\"pill fire\">⏱ NTP sin sync</span>');}\n" +
+                "  document.getElementById('metaPills').innerHTML=pills.join('');\n" +
                 "  const ob=document.getElementById('onvifBox');\n" +
-                "  ob.innerHTML='<div><strong>ONVIF URL:</strong> <code>'+s.onvifUrl+'</code> <button class=\"sec\" style=\"padding:3px 8px;margin-left:6px\" onclick=\"copyText(\\''+s.onvifUrl+'\\')\">Copiar</button></div>'+\n" +
-                "    '<div style=\"margin-top:6px\"><strong>RTSP:</strong> <code>rtsp://'+s.ip+':'+(s.rtspPort||8554)+'/cam2</code> | <code>rtsp://'+s.ip+':'+(s.rtspPort||8554)+'/cam3</code></div>'+\n" +
-                "    '<div style=\"margin-top:6px\"><strong>Snapshots JPEG:</strong> <a class=\"btn sec\" style=\"padding:3px 8px\" href=\"/snapshot/2.jpg\" target=\"_blank\">Cam 2 JPG</a> <a class=\"btn sec\" style=\"padding:3px 8px\" href=\"/snapshot/3.jpg\" target=\"_blank\">Cam 3 JPG</a></div>';\n" +
-                "  if(!formLoaded&&s.config){renderCameraPicker(s.availableCameras,s.config.cameras);document.getElementById('cfgBasePort').value=s.config.basePort;document.getElementById('cfgRes').value=s.config.resolution;document.getElementById('cfgFormat').value=s.config.format;document.getElementById('cfgStrategy').value=s.config.strategy;document.getElementById('cfgBitrate').value=s.config.bitrateMbps;document.getElementById('cfgFps').value=s.config.fps;document.getElementById('cfgName').value=s.config.serviceName;document.getElementById('cfgNtp').value=s.config.ntpServer||'pool.ntp.org';formLoaded=true;}\n" +
+                "  ob.innerHTML='<div style=\"display:grid;gap:8px\">'+\n" +
+                "    '<div><strong>ONVIF:</strong> <code>'+s.onvifUrl+'</code> <button class=\"sec sm\" onclick=\"copyText(\\''+s.onvifUrl+'\\')\">Copiar</button></div>'+\n" +
+                "    '<div><strong>RTSP:</strong> <code>rtsp://'+s.ip+':'+(s.rtspPort||8554)+'/cam2</code> · <code>/cam3</code></div>'+\n" +
+                "    '<div><strong>Reloj NTP:</strong> <code>'+(s.clock?s.clock.ntpServer:'-')+'</code>'+(s.clock&&s.clock.synced?' · offset <b>'+s.clock.offsetMs+' ms</b> · rtt <b>'+s.clock.rttMs+' ms</b>':'')+'</div>'+\n" +
+                "    '</div>';\n" +
+                "  if(!formLoaded&&s.config){const c=s.config;renderCameraPicker(s.availableCameras,c.cameras);document.getElementById('cfgBasePort').value=c.basePort;document.getElementById('cfgRtspPort').value=c.rtspPort||8554;document.getElementById('cfgRes').value=c.resolution;document.getElementById('cfgFormat').value=c.format;document.getElementById('cfgStrategy').value=c.strategy;document.getElementById('cfgBitrate').value=c.bitrateMbps;document.getElementById('cfgFps').value=c.fps;document.getElementById('cfgH264Profile').value=c.h264Profile||'baseline';document.getElementById('cfgBitrateMode').value=c.bitrateMode||'cbr';document.getElementById('cfgIFrame').value=c.iFrameIntervalSec||1;document.getElementById('cfgRtspQueue').value=c.rtspQueueSize||3;document.getElementById('cfgLowLatency').checked=c.lowLatencyMode!==false;document.getElementById('cfgDisableStab').checked=c.disableStabilization!==false;document.getElementById('cfgLockFps').checked=c.lockFpsRange!==false;document.getElementById('cfgAudioEnabled').checked=c.audioEnabled!==false;document.getElementById('cfgAudioRate').value=String(c.audioSampleRate||48000);document.getElementById('cfgAudioCh').value=String(c.audioChannels||1);document.getElementById('cfgAudioBr').value=c.audioBitrateKbps||96;document.getElementById('cfgNtpEnabled').checked=c.ntpEnabled!==false;document.getElementById('cfgNtp').value=c.ntpServer||'pool.ntp.org';document.getElementById('cfgNtpInt').value=c.ntpSyncIntervalSec||60;document.getElementById('cfgRtcpSr').checked=c.rtcpSrEnabled!==false;document.getElementById('cfgName').value=c.serviceName;formLoaded=true;}\n" +
                 "  const g=document.getElementById('channelsGrid');\n" +
-                "  lastChannels=s.channels||[];\n" +
-                "  if(!lastChannels.length){g.innerHTML='<div class=\"card\">Sin streams activos.</div>';return;}\n" +
-                "  g.innerHTML=lastChannels.map(c=>'<div class=\"card\"><div style=\"display:flex;justify-content:space-between;align-items:center\"><strong>Cámara '+c.cameraId+' (:'+c.port+')</strong><span class=\"badge '+(c.clientConnected?'on':'')+'\">'+(c.clientConnected?'En uso':'Lista')+'</span></div><div class=\"cam-url\">'+(c.rtspUrl||c.ffplay)+'</div><div class=\"actions\"><a class=\"btn ok\" href=\"'+c.watchUrl+'\" target=\"_blank\">Ver Video</a><a class=\"btn sec\" href=\"'+c.snapshotUrl+'\" download=\"kandao_cam'+c.cameraId+'.jpg\">JPG</a><button class=\"sec\" onclick=\"copyText(\\''+(c.rtspUrl||'')+'\\')\">RTSP</button><button class=\"sec\" onclick=\"copyText(\\''+c.ffplay+'\\')\">ffplay</button></div></div>').join('');\n" +
+                "  const next=s.channels||[];\n" +
+                "  const changed=next.length!==lastChannels.length||next.some((c,i)=>c.cameraId!==lastChannels[i].cameraId||c.clientConnected!==lastChannels[i].clientConnected||c.rtspUrl!==lastChannels[i].rtspUrl);\n" +
+                "  lastChannels=next;\n" +
+                "  if(!lastChannels.length){g.innerHTML='<div class=\"meta\">Sin streams activos. Tocá ▶ Iniciar arriba.</div>';return;}\n" +
+                "  if(changed){g.innerHTML=lastChannels.map(c=>'<div class=\"card\" style=\"background:var(--card2);padding:12px\"><div style=\"display:flex;justify-content:space-between;align-items:center\"><strong>Cámara '+c.cameraId+' <span class=\"meta\">(:'+c.port+')</span></strong><span class=\"pill '+(c.clientConnected?'ok':'')+'\">'+(c.clientConnected?'En uso':'Lista')+'</span></div><img class=\"cam-thumb\" data-base=\"'+c.snapshotUrl+'\" src=\"'+c.snapshotUrl+'?t='+snapTick+'\" alt=\"Cam '+c.cameraId+'\" onerror=\"this.style.opacity=0.25\"><div class=\"cam-url\">'+(c.rtspUrl||c.ffplay)+'</div><div class=\"actions\"><a class=\"btn ok sm\" href=\"'+c.watchUrl+'\" target=\"_blank\">▶ Video</a><a class=\"btn sec sm\" href=\"'+c.snapshotUrl+'\" target=\"_blank\">JPG</a><button class=\"sec sm\" onclick=\"copyText(\\''+(c.rtspUrl||'')+'\\')\">Copiar RTSP</button></div></div>').join('');}\n" +
                 "}\n" +
                 "async function refreshLogs(){const r=await fetch('/api/logs');const j=await r.json();const box=document.getElementById('logsBox');const atBottom=box.scrollTop+box.clientHeight>=box.scrollHeight-25;box.textContent=(j.logs||[]).join('\\n');if(atBottom)box.scrollTop=box.scrollHeight;}\n" +
                 "function refreshAll(){refreshStatus().catch(()=>{});refreshLogs().catch(()=>{});}\n" +
-                "refreshAll();setInterval(refreshAll,3000);\n" +
+                "refreshAll();setInterval(refreshAll,3500);\n" +
                 "</script>\n</body>\n</html>";
     }
 }

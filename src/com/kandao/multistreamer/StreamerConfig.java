@@ -25,7 +25,27 @@ public class StreamerConfig {
     public int rtspPort = 8554;
     public boolean onvifEnabled = true;
     public String serviceName = "Kandao-MultiStreamer";
+
+    // H.264 & Baja latencia
+    public String h264Profile = "baseline"; // baseline | main | high
+    public String bitrateMode = "cbr";      // cbr | vbr
+    public int iFrameIntervalSec = 1;       // 1..10 s
+    public boolean lowLatencyMode = true;
+    public int rtspQueueSize = 3;           // 2..24 frames
+    public boolean disableStabilization = true;
+    public boolean lockFpsRange = true;
+
+    // Audio AAC en RTSP
+    public boolean audioEnabled = true;
+    public int audioSampleRate = 48000;     // 16000 | 44100 | 48000
+    public int audioChannels = 1;           // 1 | 2
+    public int audioBitrateKbps = 96;       // 32..256 kbps
+
+    // Reloj NTP y sincronización RTCP
+    public boolean ntpEnabled = true;
     public String ntpServer = "pool.ntp.org";
+    public int ntpSyncIntervalSec = 60;     // 10..3600 s
+    public boolean rtcpSrEnabled = true;
 
     public static StreamerConfig load(Context ctx) {
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -42,7 +62,21 @@ public class StreamerConfig {
         c.rtspPort = prefs.getInt("rtspPort", c.rtspPort);
         c.onvifEnabled = prefs.getBoolean("onvifEnabled", c.onvifEnabled);
         c.serviceName = prefs.getString("serviceName", c.serviceName);
+        c.h264Profile = prefs.getString("h264Profile", c.h264Profile);
+        c.bitrateMode = prefs.getString("bitrateMode", c.bitrateMode);
+        c.iFrameIntervalSec = prefs.getInt("iFrameIntervalSec", c.iFrameIntervalSec);
+        c.lowLatencyMode = prefs.getBoolean("lowLatencyMode", c.lowLatencyMode);
+        c.rtspQueueSize = prefs.getInt("rtspQueueSize", c.rtspQueueSize);
+        c.disableStabilization = prefs.getBoolean("disableStabilization", c.disableStabilization);
+        c.lockFpsRange = prefs.getBoolean("lockFpsRange", c.lockFpsRange);
+        c.audioEnabled = prefs.getBoolean("audioEnabled", c.audioEnabled);
+        c.audioSampleRate = prefs.getInt("audioSampleRate", c.audioSampleRate);
+        c.audioChannels = prefs.getInt("audioChannels", c.audioChannels);
+        c.audioBitrateKbps = prefs.getInt("audioBitrateKbps", c.audioBitrateKbps);
+        c.ntpEnabled = prefs.getBoolean("ntpEnabled", c.ntpEnabled);
         c.ntpServer = prefs.getString("ntpServer", c.ntpServer);
+        c.ntpSyncIntervalSec = prefs.getInt("ntpSyncIntervalSec", c.ntpSyncIntervalSec);
+        c.rtcpSrEnabled = prefs.getBoolean("rtcpSrEnabled", c.rtcpSrEnabled);
         c.sanitize();
         return c;
     }
@@ -63,7 +97,21 @@ public class StreamerConfig {
                 .putInt("rtspPort", rtspPort)
                 .putBoolean("onvifEnabled", onvifEnabled)
                 .putString("serviceName", serviceName)
+                .putString("h264Profile", h264Profile)
+                .putString("bitrateMode", bitrateMode)
+                .putInt("iFrameIntervalSec", iFrameIntervalSec)
+                .putBoolean("lowLatencyMode", lowLatencyMode)
+                .putInt("rtspQueueSize", rtspQueueSize)
+                .putBoolean("disableStabilization", disableStabilization)
+                .putBoolean("lockFpsRange", lockFpsRange)
+                .putBoolean("audioEnabled", audioEnabled)
+                .putInt("audioSampleRate", audioSampleRate)
+                .putInt("audioChannels", audioChannels)
+                .putInt("audioBitrateKbps", audioBitrateKbps)
+                .putBoolean("ntpEnabled", ntpEnabled)
                 .putString("ntpServer", ntpServer)
+                .putInt("ntpSyncIntervalSec", ntpSyncIntervalSec)
+                .putBoolean("rtcpSrEnabled", rtcpSrEnabled)
                 .apply();
     }
 
@@ -90,6 +138,25 @@ public class StreamerConfig {
         if (ntpServer == null || ntpServer.trim().isEmpty()) {
             ntpServer = "pool.ntp.org";
         }
+        if (!"baseline".equalsIgnoreCase(h264Profile) && !"main".equalsIgnoreCase(h264Profile) && !"high".equalsIgnoreCase(h264Profile)) {
+            h264Profile = "baseline";
+        }
+        if (!"cbr".equalsIgnoreCase(bitrateMode) && !"vbr".equalsIgnoreCase(bitrateMode)) {
+            bitrateMode = "cbr";
+        }
+        if (iFrameIntervalSec < 1) iFrameIntervalSec = 1;
+        if (iFrameIntervalSec > 10) iFrameIntervalSec = 10;
+        if (rtspQueueSize < 2) rtspQueueSize = 2;
+        if (rtspQueueSize > 24) rtspQueueSize = 24;
+        if (audioSampleRate != 16000 && audioSampleRate != 44100 && audioSampleRate != 48000) {
+            audioSampleRate = 48000;
+        }
+        if (audioChannels < 1) audioChannels = 1;
+        if (audioChannels > 2) audioChannels = 2;
+        if (audioBitrateKbps < 32) audioBitrateKbps = 32;
+        if (audioBitrateKbps > 256) audioBitrateKbps = 256;
+        if (ntpSyncIntervalSec < 10) ntpSyncIntervalSec = 10;
+        if (ntpSyncIntervalSec > 3600) ntpSyncIntervalSec = 3600;
     }
 
     public JSONObject toJson() throws JSONException {
@@ -107,7 +174,21 @@ public class StreamerConfig {
         obj.put("rtspPort", rtspPort);
         obj.put("onvifEnabled", onvifEnabled);
         obj.put("serviceName", serviceName);
+        obj.put("h264Profile", h264Profile);
+        obj.put("bitrateMode", bitrateMode);
+        obj.put("iFrameIntervalSec", iFrameIntervalSec);
+        obj.put("lowLatencyMode", lowLatencyMode);
+        obj.put("rtspQueueSize", rtspQueueSize);
+        obj.put("disableStabilization", disableStabilization);
+        obj.put("lockFpsRange", lockFpsRange);
+        obj.put("audioEnabled", audioEnabled);
+        obj.put("audioSampleRate", audioSampleRate);
+        obj.put("audioChannels", audioChannels);
+        obj.put("audioBitrateKbps", audioBitrateKbps);
+        obj.put("ntpEnabled", ntpEnabled);
         obj.put("ntpServer", ntpServer);
+        obj.put("ntpSyncIntervalSec", ntpSyncIntervalSec);
+        obj.put("rtcpSrEnabled", rtcpSrEnabled);
         return obj;
     }
 
@@ -135,7 +216,21 @@ public class StreamerConfig {
         if (obj.has("rtspPort")) rtspPort = obj.optInt("rtspPort", rtspPort);
         if (obj.has("onvifEnabled")) onvifEnabled = obj.optBoolean("onvifEnabled", onvifEnabled);
         if (obj.has("serviceName")) serviceName = obj.optString("serviceName", serviceName);
+        if (obj.has("h264Profile")) h264Profile = obj.optString("h264Profile", h264Profile);
+        if (obj.has("bitrateMode")) bitrateMode = obj.optString("bitrateMode", bitrateMode);
+        if (obj.has("iFrameIntervalSec")) iFrameIntervalSec = obj.optInt("iFrameIntervalSec", iFrameIntervalSec);
+        if (obj.has("lowLatencyMode")) lowLatencyMode = obj.optBoolean("lowLatencyMode", lowLatencyMode);
+        if (obj.has("rtspQueueSize")) rtspQueueSize = obj.optInt("rtspQueueSize", rtspQueueSize);
+        if (obj.has("disableStabilization")) disableStabilization = obj.optBoolean("disableStabilization", disableStabilization);
+        if (obj.has("lockFpsRange")) lockFpsRange = obj.optBoolean("lockFpsRange", lockFpsRange);
+        if (obj.has("audioEnabled")) audioEnabled = obj.optBoolean("audioEnabled", audioEnabled);
+        if (obj.has("audioSampleRate")) audioSampleRate = obj.optInt("audioSampleRate", audioSampleRate);
+        if (obj.has("audioChannels")) audioChannels = obj.optInt("audioChannels", audioChannels);
+        if (obj.has("audioBitrateKbps")) audioBitrateKbps = obj.optInt("audioBitrateKbps", audioBitrateKbps);
+        if (obj.has("ntpEnabled")) ntpEnabled = obj.optBoolean("ntpEnabled", ntpEnabled);
         if (obj.has("ntpServer")) ntpServer = obj.optString("ntpServer", ntpServer);
+        if (obj.has("ntpSyncIntervalSec")) ntpSyncIntervalSec = obj.optInt("ntpSyncIntervalSec", ntpSyncIntervalSec);
+        if (obj.has("rtcpSrEnabled")) rtcpSrEnabled = obj.optBoolean("rtcpSrEnabled", rtcpSrEnabled);
         sanitize();
     }
 }

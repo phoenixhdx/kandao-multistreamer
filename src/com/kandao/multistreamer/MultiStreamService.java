@@ -119,6 +119,7 @@ public class MultiStreamService extends Service implements WebServer.Controller,
     private OnvifServer mOnvifServer;
     private PresetStore mPresetStore;
     private NtpClockSync mNtpClock;
+    private AudioEncoder mAudioEncoder;
     private final KandaoHidlSensorBridge mHidlBridge = new KandaoHidlSensorBridge();
     private NsdManager mNsdManager;
     private NsdManager.RegistrationListener mNsdListener;
@@ -201,7 +202,9 @@ public class MultiStreamService extends Service implements WebServer.Controller,
         mPresetStore = new PresetStore(this);
         mConfig = StreamerConfig.load(this);
         mNtpClock = new NtpClockSync(MultiStreamService::emitLog);
-        mNtpClock.start(mConfig.ntpServer, 60);
+        if (mConfig.ntpEnabled) {
+            mNtpClock.start(mConfig.ntpServer, mConfig.ntpSyncIntervalSec);
+        }
         mWebServer = new WebServer(mConfig.webPort, this);
         mWebServer.start();
         mSsdpResponder = new SsdpResponder(this, mConfig.webPort, this);
@@ -481,6 +484,33 @@ public class MultiStreamService extends Service implements WebServer.Controller,
                         openSeparateCamera(cameraManager, ch);
                     }
                 }
+
+                if (mConfig != null && mConfig.audioEnabled && !useMjpeg) {
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        mAudioEncoder = new AudioEncoder(
+                                mConfig.audioSampleRate,
+                                mConfig.audioChannels,
+                                mConfig.audioBitrateKbps,
+                                new AudioEncoder.Callback() {
+                                    @Override
+                                    public void onAacFrame(byte[] aacAu, long presentationTimeUs) {
+                                        if (mRtspServer != null) {
+                                            mRtspServer.onAacFrame(aacAu, presentationTimeUs);
+                                        }
+                                    }
+
+                                    @Override
+                                    public void log(String msg) {
+                                        emitLog(msg);
+                                    }
+                                });
+                        if (!mAudioEncoder.start()) {
+                            mAudioEncoder = null;
+                        }
+                    } else {
+                        emitLog("[*] Audio AAC desactivado: falta permiso RECORD_AUDIO.");
+                    }
+                }
             } catch (Exception e) {
                 emitLog("[-] Error iniciando streaming: " + e.getMessage());
                 Log.e(TAG, "Error iniciando streaming", e);
@@ -523,6 +553,11 @@ public class MultiStreamService extends Service implements WebServer.Controller,
             ch.closeAll();
         }
         mChannels.clear();
+
+        if (mAudioEncoder != null) {
+            mAudioEncoder.stop();
+            mAudioEncoder = null;
+        }
 
         if (mBackgroundThread != null) {
             try { mBackgroundThread.quitSafely(); } catch (Exception ignored) {}
@@ -729,40 +764,45 @@ public class MultiStreamService extends Service implements WebServer.Controller,
     }
 
     private void applyLowLatencyCaptureOptions(CaptureRequest.Builder builder, CameraManager cm, String camId) {
-        try {
-            builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
-        } catch (Throwable ignored) {}
-        try {
-            builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
-                    CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
-        } catch (Throwable ignored) {}
-        try {
-            builder.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST);
-            builder.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST);
-        } catch (Throwable ignored) {}
-        try {
-            int targetFps = mConfig != null ? mConfig.fps : 25;
-            CameraCharacteristics cc = cm.getCameraCharacteristics(camId);
-            Range<Integer>[] ranges = cc.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
-            if (ranges != null && ranges.length > 0) {
-                Range<Integer> best = null;
-                int bestScore = Integer.MAX_VALUE;
-                for (Range<Integer> r : ranges) {
-                    if (r.getUpper() < targetFps) continue;
-                    // Preferir rango fijo [targetFps, targetFps] o el más ajustado alrededor de targetFps
-                    int spread = r.getUpper() - r.getLower();
-                    int diff = Math.abs(r.getUpper() - targetFps) * 10 + spread;
-                    if (diff < bestScore) {
-                        bestScore = diff;
-                        best = r;
+        boolean disableStab = mConfig == null || mConfig.disableStabilization;
+        boolean lockFps = mConfig == null || mConfig.lockFpsRange;
+        if (disableStab) {
+            try {
+                builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
+            } catch (Throwable ignored) {}
+            try {
+                builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
+            } catch (Throwable ignored) {}
+            try {
+                builder.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST);
+                builder.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST);
+            } catch (Throwable ignored) {}
+        }
+        if (lockFps) {
+            try {
+                int targetFps = mConfig != null ? mConfig.fps : 25;
+                CameraCharacteristics cc = cm.getCameraCharacteristics(camId);
+                Range<Integer>[] ranges = cc.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+                if (ranges != null && ranges.length > 0) {
+                    Range<Integer> best = null;
+                    int bestScore = Integer.MAX_VALUE;
+                    for (Range<Integer> r : ranges) {
+                        if (r.getUpper() < targetFps) continue;
+                        int spread = r.getUpper() - r.getLower();
+                        int diff = Math.abs(r.getUpper() - targetFps) * 10 + spread;
+                        if (diff < bestScore) {
+                            bestScore = diff;
+                            best = r;
+                        }
+                    }
+                    if (best != null) {
+                        builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, best);
                     }
                 }
-                if (best != null) {
-                    builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, best);
-                }
-            }
-        } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {}
+        }
     }
 
     private void setKandaoHidlWorkMode(int mode) {
@@ -1122,6 +1162,36 @@ public class MultiStreamService extends Service implements WebServer.Controller,
     }
 
     @Override
+    public int getRtspQueueSize() {
+        return mConfig != null ? mConfig.rtspQueueSize : 3;
+    }
+
+    @Override
+    public boolean isRtcpSrEnabled() {
+        return mConfig == null || mConfig.rtcpSrEnabled;
+    }
+
+    @Override
+    public boolean isAudioEnabled() {
+        return mAudioEncoder != null;
+    }
+
+    @Override
+    public int getAudioSampleRate() {
+        return mAudioEncoder != null ? mAudioEncoder.getSampleRate() : (mConfig != null ? mConfig.audioSampleRate : 48000);
+    }
+
+    @Override
+    public int getAudioChannels() {
+        return mAudioEncoder != null ? mAudioEncoder.getChannels() : (mConfig != null ? mConfig.audioChannels : 1);
+    }
+
+    @Override
+    public String getAudioConfigHex() {
+        return mAudioEncoder != null ? mAudioEncoder.getConfigHex() : "1188";
+    }
+
+    @Override
     public boolean attachWebVideoClient(String cameraId, Socket socket, OutputStream out) {
         StreamChannel target = null;
         for (StreamChannel ch : mChannels) {
@@ -1266,10 +1336,16 @@ public class MultiStreamService extends Service implements WebServer.Controller,
         try {
             String oldName = mConfig.serviceName;
             String oldNtp = mConfig.ntpServer;
+            boolean oldNtpEn = mConfig.ntpEnabled;
+            int oldNtpInt = mConfig.ntpSyncIntervalSec;
             mConfig.applyJson(body);
             mConfig.save(this);
-            if (mNtpClock != null && !oldNtp.equals(mConfig.ntpServer)) {
-                mNtpClock.reconfigure(mConfig.ntpServer);
+            if (mNtpClock != null) {
+                if (!mConfig.ntpEnabled) {
+                    mNtpClock.stop();
+                } else if (!oldNtpEn || !oldNtp.equals(mConfig.ntpServer) || oldNtpInt != mConfig.ntpSyncIntervalSec) {
+                    mNtpClock.start(mConfig.ntpServer, mConfig.ntpSyncIntervalSec);
+                }
             }
             emitLog("[+] Configuración guardada vía Web: cams=" + mConfig.cameras
                     + " basePort=" + mConfig.basePort
@@ -1560,45 +1636,66 @@ public class MultiStreamService extends Service implements WebServer.Controller,
                 emitLog(tag() + " Inicializando MediaCodec H.264 (" + width + "x" + height + ")...");
                 int bitrate = (mConfig != null ? mConfig.bitrateMbps : 3) * 1000000;
                 int fps = mConfig != null ? mConfig.fps : 25;
+                int iFrameSec = mConfig != null ? mConfig.iFrameIntervalSec : 1;
+                boolean lowLat = mConfig == null || mConfig.lowLatencyMode;
+                int brMode = (mConfig != null && "vbr".equalsIgnoreCase(mConfig.bitrateMode))
+                        ? MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR
+                        : MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR;
+                int avcProfile = MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline;
+                if (mConfig != null && "main".equalsIgnoreCase(mConfig.h264Profile)) {
+                    avcProfile = MediaCodecInfo.CodecProfileLevel.AVCProfileMain;
+                } else if (mConfig != null && "high".equalsIgnoreCase(mConfig.h264Profile)) {
+                    avcProfile = MediaCodecInfo.CodecProfileLevel.AVCProfileHigh;
+                }
 
                 encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
                 boolean configured = false;
-                // Tier 1: Máxima baja latencia (Baseline, 0 B-frames, operating rate alto, latency=0, CBR)
+                // Tier 1: Perfil H.264 configurado + baja latencia completa
                 try {
                     MediaFormat f1 = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height);
                     f1.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
                     f1.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
                     f1.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
-                    f1.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
-                    f1.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline);
+                    f1.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, iFrameSec);
+                    f1.setInteger(MediaFormat.KEY_PROFILE, avcProfile);
                     f1.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel4);
-                    f1.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0);
-                    f1.setInteger(MediaFormat.KEY_OPERATING_RATE, Math.max(60, fps * 2));
-                    f1.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR);
-                    f1.setInteger(MediaFormat.KEY_LATENCY, 0);
-                    f1.setInteger(MediaFormat.KEY_PRIORITY, 0);
+                    f1.setInteger(MediaFormat.KEY_BITRATE_MODE, brMode);
+                    if (lowLat) {
+                        f1.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0);
+                        f1.setInteger(MediaFormat.KEY_OPERATING_RATE, Math.max(60, fps * 2));
+                        f1.setInteger(MediaFormat.KEY_LATENCY, 0);
+                        f1.setInteger(MediaFormat.KEY_PRIORITY, 0);
+                    }
                     f1.setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1);
                     encoder.configure(f1, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
                     configured = true;
-                    emitLog(tag() + " MediaCodec en modo Ultra Low-Latency (Baseline, 0 B-frames, latency=0)");
-                } catch (IllegalArgumentException ignored) {}
+                    emitLog(tag() + " MediaCodec configurado (" + (mConfig != null ? mConfig.h264Profile : "baseline")
+                            + ", " + (mConfig != null ? mConfig.bitrateMode : "cbr")
+                            + ", GOP=" + iFrameSec + "s, lowLatency=" + lowLat + ")");
+                } catch (IllegalArgumentException ignored) {
+                    try { encoder.reset(); } catch (Exception ignored2) {}
+                }
 
-                // Tier 2: Low-latency sin profile/B-frames explícitos
+                // Tier 2: Sin profile/B-frames explícitos, manteniendo bitrateMode/lowLatency
                 if (!configured) {
                     try {
                         MediaFormat f2 = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height);
                         f2.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
                         f2.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
                         f2.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
-                        f2.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
-                        f2.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR);
-                        f2.setInteger(MediaFormat.KEY_LATENCY, 0);
-                        f2.setInteger(MediaFormat.KEY_PRIORITY, 0);
+                        f2.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, iFrameSec);
+                        f2.setInteger(MediaFormat.KEY_BITRATE_MODE, brMode);
+                        if (lowLat) {
+                            f2.setInteger(MediaFormat.KEY_LATENCY, 0);
+                            f2.setInteger(MediaFormat.KEY_PRIORITY, 0);
+                        }
                         f2.setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1);
                         encoder.configure(f2, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
                         configured = true;
-                        emitLog(tag() + " MediaCodec en modo Low-Latency (CBR, latency=0)");
-                    } catch (IllegalArgumentException ignored) {}
+                        emitLog(tag() + " MediaCodec en modo compatible (GOP=" + iFrameSec + "s, lowLatency=" + lowLat + ")");
+                    } catch (IllegalArgumentException ignored) {
+                        try { encoder.reset(); } catch (Exception ignored2) {}
+                    }
                 }
 
                 // Tier 3: Fallback compatible (emuladores / encoders software)
@@ -1608,7 +1705,7 @@ public class MultiStreamService extends Service implements WebServer.Controller,
                     basic.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
                     basic.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
                     basic.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
-                    basic.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+                    basic.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, iFrameSec);
                     encoder.configure(basic, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
                 }
                 inputSurface = encoder.createInputSurface();
