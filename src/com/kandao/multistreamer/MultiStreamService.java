@@ -120,6 +120,7 @@ public class MultiStreamService extends Service implements WebServer.Controller,
     private PresetStore mPresetStore;
     private NtpClockSync mNtpClock;
     private AudioEncoder mAudioEncoder;
+    private OscOmniClient mOmniClient;
     private final KandaoHidlSensorBridge mHidlBridge = new KandaoHidlSensorBridge();
     private NsdManager mNsdManager;
     private NsdManager.RegistrationListener mNsdListener;
@@ -202,6 +203,7 @@ public class MultiStreamService extends Service implements WebServer.Controller,
         mPresetStore = new PresetStore(this);
         mConfig = StreamerConfig.load(this);
         mNtpClock = new NtpClockSync(MultiStreamService::emitLog);
+        mOmniClient = new OscOmniClient(MultiStreamService::emitLog);
         if (mConfig.ntpEnabled) {
             mNtpClock.start(mConfig.ntpServer, mConfig.ntpSyncIntervalSec);
         }
@@ -294,6 +296,10 @@ public class MultiStreamService extends Service implements WebServer.Controller,
     @Override
     public void onDestroy() {
         unregisterMdns();
+        if (mOmniClient != null) {
+            mOmniClient.shutdown();
+            mOmniClient = null;
+        }
         if (mNtpClock != null) {
             mNtpClock.stop();
             mNtpClock = null;
@@ -1162,6 +1168,68 @@ public class MultiStreamService extends Service implements WebServer.Controller,
     }
 
     @Override
+    public JSONObject getOmniStatus() {
+        return mOmniClient != null ? mOmniClient.getStatusJson(getLocalIpAddress()) : new JSONObject();
+    }
+
+    @Override
+    public JSONObject startOmniMode(JSONObject body) {
+        if (mOmniClient == null) {
+            JSONObject err = new JSONObject();
+            try { err.put("ok", false); err.put("error", "OscOmniClient no inicializado"); } catch (Exception ignored) {}
+            return err;
+        }
+        int streamMode = body != null ? body.optInt("streamMode", 1) : 1;
+        int bitrate = body != null ? body.optInt("bitrate", 4000000) : 4000000;
+        boolean hostTimeForPts = body != null && body.optBoolean("hostTimeForPts", false);
+
+        // Liberar cámaras Camera2 y puerto RTSP :8554 para que MeetingHost los tome sin conflicto
+        stopStreamingInternal();
+        if (mRtspServer != null) {
+            mRtspServer.stop();
+        }
+        try { Thread.sleep(300); } catch (InterruptedException ignored) {}
+
+        JSONObject res = mOmniClient.startOmniRtsp(streamMode, bitrate, hostTimeForPts, getLocalIpAddress());
+        if (res.optBoolean("ok", false)) {
+            String rtsp = res.optString("rtspUrl", "");
+            emitState(false, Collections.singletonList("Omni -> " + rtsp), "Modo Omni activo (MeetingHost RTSP)");
+            updateNotification("Modo Omni activo: " + rtsp);
+        } else {
+            // Si falló (ej. MeetingHost no responde en :8080), restaurar nuestro RtspServer
+            if (mRtspServer != null) {
+                mRtspServer.start();
+            }
+        }
+        return res;
+    }
+
+    @Override
+    public JSONObject stopOmniMode(JSONObject body) {
+        JSONObject res = mOmniClient != null ? mOmniClient.stopOmniRtsp() : new JSONObject();
+        if (mRtspServer != null) {
+            mRtspServer.start();
+        }
+        boolean resumeLocal = body == null || body.optBoolean("resumeLocal", true);
+        if (resumeLocal) {
+            requestStart();
+        } else {
+            emitState(false, Collections.emptyList(), "Detenido");
+        }
+        return res;
+    }
+
+    @Override
+    public JSONObject omniExecCv(String command) {
+        return mOmniClient != null ? mOmniClient.execCvCommand(command) : new JSONObject();
+    }
+
+    @Override
+    public JSONObject omniBeep(int type) {
+        return mOmniClient != null ? mOmniClient.beep(type) : new JSONObject();
+    }
+
+    @Override
     public int getRtspQueueSize() {
         return mConfig != null ? mConfig.rtspQueueSize : 3;
     }
@@ -1290,6 +1358,9 @@ public class MultiStreamService extends Service implements WebServer.Controller,
             obj.put("summary", sStatusSummary);
             if (mNtpClock != null) {
                 obj.put("clock", mNtpClock.toJson(null));
+            }
+            if (mOmniClient != null) {
+                obj.put("omni", mOmniClient.getStatusJson(ip));
             }
             obj.put("availableCameras", buildAvailableCamerasJson());
             if (mConfig != null) {

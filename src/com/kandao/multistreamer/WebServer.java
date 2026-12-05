@@ -44,6 +44,11 @@ public class WebServer {
         long getNtpTimeMs();
         JSONObject getClockJson(Long clientSendMs);
         boolean triggerNtpSync();
+        JSONObject getOmniStatus();
+        JSONObject startOmniMode(JSONObject body);
+        JSONObject stopOmniMode(JSONObject body);
+        JSONObject omniExecCv(String command);
+        JSONObject omniBeep(int type);
         void log(String msg);
     }
 
@@ -189,6 +194,20 @@ public class WebServer {
                 JSONObject resp = mController.getClockJson(null);
                 resp.put("ok", ok);
                 sendText(out, "200 OK", "application/json; charset=utf-8", resp.toString(), false);
+            } else if (isGetOrHead && "/api/omni/status".equals(path)) {
+                sendText(out, "200 OK", "application/json; charset=utf-8", mController.getOmniStatus().toString(), headOnly);
+            } else if ("POST".equals(method) && "/api/omni/start".equals(path)) {
+                JSONObject body = bodyStr.trim().isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
+                sendText(out, "200 OK", "application/json; charset=utf-8", mController.startOmniMode(body).toString(), false);
+            } else if ("POST".equals(method) && "/api/omni/stop".equals(path)) {
+                JSONObject body = bodyStr.trim().isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
+                sendText(out, "200 OK", "application/json; charset=utf-8", mController.stopOmniMode(body).toString(), false);
+            } else if ("POST".equals(method) && "/api/omni/cv".equals(path)) {
+                JSONObject body = bodyStr.trim().isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
+                sendText(out, "200 OK", "application/json; charset=utf-8", mController.omniExecCv(body.optString("command", "")).toString(), false);
+            } else if ("POST".equals(method) && "/api/omni/beep".equals(path)) {
+                JSONObject body = bodyStr.trim().isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
+                sendText(out, "200 OK", "application/json; charset=utf-8", mController.omniBeep(body.optInt("type", 1)).toString(), false);
             } else if (isGetOrHead && ("/api/sensors".equals(path) || "/api/kandao/state".equals(path))) {
                 sendText(out, "200 OK", "application/json; charset=utf-8", mController.getKandaoControlState().toString(), headOnly);
             } else if (isGetOrHead && "/api/kandao/events".equals(path)) {
@@ -427,6 +446,19 @@ public class WebServer {
                 "      <div id=\"channelsGrid\" class=\"grid\"><div class=\"meta\">Cargando cámaras...</div></div>\n" +
                 "    </div>\n" +
                 "    <div class=\"card\">\n" +
+                "      <div class=\"card-head\"><h2>Modo Omni (MeetingHost RTSP 360° Hardware)</h2><span id=\"omniBadge\" class=\"pill\">...</span></div>\n" +
+                "      <div id=\"omniInfo\" class=\"meta\" style=\"margin-bottom:10px\">Ideal para PCs OBS con poca CPU: delega el cosido 360° al chip MediaTek de la Kandao vía API OSC (:8080).</div>\n" +
+                "      <div class=\"form-grid\" style=\"margin-bottom:10px\">\n" +
+                "        <label class=\"field\">Modo Stream Omni<select id=\"omniMode\"><option value=\"1\">1 - Panorámica 360° / Estándar</option><option value=\"2\">2 - Presentación</option><option value=\"3\">3 - Seguimiento Orador</option></select></label>\n" +
+                "        <label class=\"field\">Bitrate Omni (Mbps)<input id=\"omniBr\" type=\"number\" min=\"1\" max=\"15\" value=\"4\"></label>\n" +
+                "      </div>\n" +
+                "      <div class=\"actions\">\n" +
+                "        <button class=\"ok sm\" onclick=\"startOmni()\">🌐 Activar Modo Omni</button>\n" +
+                "        <button class=\"err sm\" onclick=\"apiPost('/api/omni/stop',{resumeLocal:true})\">Detener Omni y volver a 3-Cam</button>\n" +
+                "        <button class=\"sec sm\" onclick=\"apiPost('/api/omni/beep',{type:1})\">🔊 Beep</button>\n" +
+                "      </div>\n" +
+                "    </div>\n" +
+                "    <div class=\"card\">\n" +
                 "      <div class=\"card-head\"><h2>ONVIF Profile S · RTSP + AAC · Reloj NTP</h2><button class=\"sec sm\" onclick=\"apiPost('/api/clock/sync')\">⏱ Sync NTP</button></div>\n" +
                 "      <div id=\"onvifBox\" class=\"meta\">Cargando...</div>\n" +
                 "    </div>\n" +
@@ -561,6 +593,7 @@ public class WebServer {
                 "function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(()=>t.style.display='none',2400);}\n" +
                 "function copyText(txt){if(navigator.clipboard){navigator.clipboard.writeText(txt).then(()=>toast('Copiado')).catch(()=>toast(txt));}else{toast(txt);}}\n" +
                 "async function apiPost(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});const j=await r.json();toast(j.error||'OK');setTimeout(refreshAll,500);return j;}\n" +
+                "async function startOmni(){const m=parseInt(document.getElementById('omniMode').value,10)||1;const br=(parseInt(document.getElementById('omniBr').value,10)||4)*1000000;await apiPost('/api/omni/start',{streamMode:m,bitrate:br,hostTimeForPts:false});}\n" +
                 "async function setParam(k,v){const r=await apiPost('/api/kandao/param',{[k]:v});document.getElementById('invOut').textContent=JSON.stringify(r,null,2);}\n" +
                 "async function invokeHidl(){const m=document.getElementById('invMethod').value;if(!m){toast('Elegí un método');return;}let args=[];try{args=JSON.parse(document.getElementById('invArgs').value||'[]');}catch(e){toast('JSON inválido');return;}const r=await apiPost('/api/kandao/invoke',{method:m,args:args});document.getElementById('invOut').textContent=JSON.stringify(r,null,2);}\n" +
                 "async function subscribeEvents(cb,poll){const r=await apiPost('/api/kandao/events/subscribe',{callbacks:cb,pollAudio:poll,intervalMs:500});if(!sseSource)toggleSse();return r;}\n" +
@@ -583,6 +616,7 @@ public class WebServer {
                 "  if(s.mdnsRegistered)pills.push('<span class=\"pill\">mDNS '+s.mdnsName+'</span>');\n" +
                 "  if(s.clock){pills.push(s.clock.synced?'<span class=\"pill ok\">⏱ NTP '+s.clock.offsetMs+'ms</span>':'<span class=\"pill fire\">⏱ NTP sin sync</span>');}\n" +
                 "  document.getElementById('metaPills').innerHTML=pills.join('');\n" +
+                "  if(s.omni){const ob2=document.getElementById('omniBadge');const oi=document.getElementById('omniInfo');if(ob2){ob2.textContent=s.omni.active?'OMNI ACTIVO':(s.omni.oscAvailable?'OSC :8080 listo':'OSC :8080 no detectado');ob2.className='pill '+(s.omni.active?'ok':(s.omni.oscAvailable?'fire':''));}if(oi){oi.innerHTML=s.omni.active?('Transmitiendo RTSP nativo: <code>'+s.omni.rtspUrl+'</code> <button class=\"sec sm\" onclick=\"copyText(\\''+s.omni.rtspUrl+'\\')\">Copiar</button>'):'Ideal para PCs OBS con poca CPU: delega el cosido 360° al chip MediaTek de la Kandao vía API OSC (:8080).'+(s.omni.lastError?'<br><span style=\"color:#f87171\">'+s.omni.lastError+'</span>':'');}}\n" +
                 "  const ob=document.getElementById('onvifBox');\n" +
                 "  ob.innerHTML='<div style=\"display:grid;gap:8px\">'+\n" +
                 "    '<div><strong>ONVIF:</strong> <code>'+s.onvifUrl+'</code> <button class=\"sec sm\" onclick=\"copyText(\\''+s.onvifUrl+'\\')\">Copiar</button></div>'+\n" +
