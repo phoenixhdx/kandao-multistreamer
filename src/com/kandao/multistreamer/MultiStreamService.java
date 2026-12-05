@@ -122,6 +122,10 @@ public class MultiStreamService extends Service implements WebServer.Controller,
     private final KandaoHidlSensorBridge mHidlBridge = new KandaoHidlSensorBridge();
     private NsdManager mNsdManager;
     private NsdManager.RegistrationListener mNsdListener;
+    // Second announcement with its own type, so clients (obs-network-device) find the Kandao
+    // without probing every _http._tcp device of the LAN.
+    private NsdManager.RegistrationListener mNsdKandaoListener;
+    private static final String KANDAO_SERVICE_TYPE = "_kandao._tcp.";
     private volatile boolean mMdnsRegistered = false;
     private volatile String mMdnsRegisteredName = "";
 
@@ -811,8 +815,54 @@ public class MultiStreamService extends Service implements WebServer.Controller,
                 }
             };
             mNsdManager.registerService(info, NsdManager.PROTOCOL_DNS_SD, mNsdListener);
+            registerKandaoType();
         } catch (Throwable t) {
             emitLog("[-] Error iniciando mDNS: " + t.getMessage());
+        }
+    }
+
+    /**
+     * _kandao._tcp: same name and web port as the _http._tcp announcement, plus where the
+     * API and the ONVIF device service are. A failure here leaves _http._tcp working.
+     */
+    private void registerKandaoType() {
+        try {
+            NsdServiceInfo info = new NsdServiceInfo();
+            info.setServiceName(mConfig.serviceName);
+            info.setServiceType(KANDAO_SERVICE_TYPE);
+            info.setPort(mConfig.webPort);
+            info.setAttribute("model", "MeetingPro");
+            info.setAttribute("api", "/api/status");
+            info.setAttribute("events", "/api/kandao/events/stream");
+            if (mConfig.onvifEnabled) {
+                info.setAttribute("onvif", "/onvif/device_service");
+            }
+            info.setAttribute("cameras", mConfig.cameras);
+            info.setAttribute("basePort", String.valueOf(mConfig.basePort));
+            info.setAttribute("res", mConfig.width + "x" + mConfig.height);
+            info.setAttribute("format", mConfig.format);
+
+            mNsdKandaoListener = new NsdManager.RegistrationListener() {
+                @Override
+                public void onServiceRegistered(NsdServiceInfo serviceInfo) {
+                    emitLog("[+] mDNS registrado: " + serviceInfo.getServiceName() + "._kandao._tcp.local (puerto " + mConfig.webPort + ")");
+                }
+
+                @Override
+                public void onRegistrationFailed(NsdServiceInfo serviceInfo, int errorCode) {
+                    emitLog("[-] Falló registro mDNS _kandao._tcp (código: " + errorCode + ")");
+                }
+
+                @Override
+                public void onServiceUnregistered(NsdServiceInfo serviceInfo) {}
+
+                @Override
+                public void onUnregistrationFailed(NsdServiceInfo serviceInfo, int errorCode) {}
+            };
+            mNsdManager.registerService(info, NsdManager.PROTOCOL_DNS_SD, mNsdKandaoListener);
+        } catch (Throwable t) {
+            mNsdKandaoListener = null;
+            emitLog("[-] Error registrando _kandao._tcp: " + t.getMessage());
         }
     }
 
@@ -822,6 +872,12 @@ public class MultiStreamService extends Service implements WebServer.Controller,
                 mNsdManager.unregisterService(mNsdListener);
             } catch (Exception ignored) {}
         }
+        if (mNsdManager != null && mNsdKandaoListener != null) {
+            try {
+                mNsdManager.unregisterService(mNsdKandaoListener);
+            } catch (Exception ignored) {}
+        }
+        mNsdKandaoListener = null;
         mNsdListener = null;
         mMdnsRegistered = false;
     }
