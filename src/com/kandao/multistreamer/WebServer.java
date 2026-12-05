@@ -333,7 +333,7 @@ public class WebServer {
                 "<style>\n" +
                 ":root{--bg:#0b1120;--surface:#111827;--card:#162033;--card2:#0f172a;--border:#263449;--text:#f1f5f9;--muted:#94a3b8;--fire1:#f46036;--fire2:#ffb627;--accent:#38bdf8;--ok:#22c55e;--err:#ef4444;--r:14px;}\n" +
                 "*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}\n" +
-                "html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;}\n" +
+                "html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;max-width:100vw;overflow-x:hidden;}\n" +
                 "body{padding-bottom:calc(76px + env(safe-area-inset-bottom));}\n" +
                 ".topbar{position:sticky;top:0;z-index:40;background:rgba(11,17,32,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:12px 16px;}\n" +
                 ".topbar-in{max-width:1160px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;}\n" +
@@ -349,11 +349,11 @@ public class WebServer {
                 ".pill.err{background:rgba(239,68,68,.14);color:#f87171;border-color:rgba(239,68,68,.35);}\n" +
                 ".pill.fire{background:rgba(244,96,54,.15);color:#fdba74;border-color:rgba(244,96,54,.35);}\n" +
                 ".dot{width:7px;height:7px;border-radius:50%;background:currentColor;}\n" +
-                ".wrap{max-width:1160px;margin:0 auto;padding:14px 14px 24px;display:grid;gap:14px;}\n" +
+                ".wrap{max-width:1160px;width:100%;margin:0 auto;padding:14px 14px 24px;display:grid;gap:14px;min-width:0;}\n" +
                 ".nav-bar{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;}\n" +
                 ".nav-btn{background:var(--card);color:var(--muted);border:1px solid var(--border);border-radius:10px;padding:10px 15px;font-weight:600;cursor:pointer;font-size:13px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;min-height:42px;}\n" +
                 ".nav-btn.active{background:linear-gradient(135deg,var(--fire1),var(--fire2));color:#0b1120;border-color:transparent;box-shadow:0 4px 12px rgba(244,96,54,.3);}\n" +
-                ".panel{display:none;gap:14px;}.panel.active{display:grid;}\n" +
+                ".panel{display:none;gap:14px;min-width:0;max-width:100%;}.panel.active{display:grid;}\n" +
                 ".actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}\n" +
                 "button,a.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:none;border-radius:10px;padding:10px 14px;min-height:42px;font-weight:600;cursor:pointer;font-size:13px;color:#0b1120;background:linear-gradient(135deg,var(--fire1),var(--fire2));text-decoration:none;transition:transform .08s,filter .15s;}\n" +
                 "button:active,a.btn:active{transform:scale(.97);}\n" +
@@ -361,8 +361,8 @@ public class WebServer {
                 "button.err{background:var(--err);color:#fff;}\n" +
                 "button.sec,a.btn.sec{background:#1e293b;color:var(--text);border:1px solid var(--border);}\n" +
                 "button.sm,a.btn.sm{padding:6px 10px;min-height:34px;font-size:12px;border-radius:8px;}\n" +
-                ".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;}\n" +
-                ".card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:15px;}\n" +
+                ".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;min-width:0;}\n" +
+                ".card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:15px;min-width:0;max-width:100%;overflow:hidden;}\n" +
                 ".card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;}\n" +
                 "h2{margin:0;font-size:15px;font-weight:700;color:#f8fafc;}\n" +
                 "h3{margin:14px 0 10px;font-size:13px;font-weight:700;color:#fdba74;text-transform:uppercase;letter-spacing:.6px;}\n" +
@@ -382,7 +382,7 @@ public class WebServer {
                 ".sw span:before{content:'';position:absolute;height:18px;width:18px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.2s;}\n" +
                 ".sw input:checked+span{background:linear-gradient(135deg,var(--fire1),var(--fire2));}\n" +
                 ".sw input:checked+span:before{transform:translateX(20px);}\n" +
-                ".logs{font-family:ui-monospace,SFMono-Regular,monospace;font-size:11.5px;background:#050a14;border:1px solid var(--border);border-radius:10px;padding:10px;height:260px;overflow-y:auto;white-space:pre-wrap;color:#cbd5e1;line-height:1.45;}\n" +
+                ".logs{font-family:ui-monospace,SFMono-Regular,monospace;font-size:11.5px;background:#050a14;border:1px solid var(--border);border-radius:10px;padding:10px;width:100%;max-width:100%;min-width:0;height:220px;overflow-y:auto;overflow-x:hidden;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;color:#cbd5e1;line-height:1.45;}\n" +
                 ".toast{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:linear-gradient(135deg,var(--fire1),var(--fire2));color:#0b1120;padding:10px 18px;border-radius:999px;font-weight:700;font-size:13px;display:none;z-index:99;box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:90vw;text-align:center;}\n" +
                 "code{background:#0b1220;padding:2px 6px;border-radius:5px;font-size:12px;color:#fde68a;}\n" +
                 "@media (max-width:720px){\n" +
@@ -545,13 +545,14 @@ public class WebServer {
                 "  </section>\n" +
                 "\n" +
                 "  <section id=\"tab-logs\" class=\"panel\">\n" +
-                "    <div class=\"card\"><div class=\"card-head\"><h2>Logs del Servicio</h2><button class=\"sec sm\" onclick=\"refreshLogs()\">↻</button></div><div id=\"logsBox\" class=\"logs\" style=\"height:60vh\"></div></div>\n" +
+                "    <div class=\"card\"><div class=\"card-head\"><h2>Logs del Servicio</h2><button class=\"sec sm\" onclick=\"refreshLogs()\">↻</button></div><div id=\"logsBox\" class=\"logs\" style=\"height:calc(100vh - 290px);min-height:240px\"></div></div>\n" +
                 "  </section>\n" +
                 "</main>\n" +
                 "<div id=\"toast\" class=\"toast\"></div>\n" +
                 "<script>\n" +
                 "let formLoaded=false, sseSource=null, lastChannels=[], snapTick=Date.now();\n" +
-                "function switchTab(id,btn){document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));document.querySelectorAll('.nav-btn').forEach(t=>t.classList.remove('active'));document.getElementById('tab-'+id).classList.add('active');btn.classList.add('active');if(id==='control'||id==='events'){loadControlState();loadPresets();}if(id==='logs'){refreshLogs();}}\n" +
+                "function switchTab(id,btn){document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));document.querySelectorAll('.nav-btn').forEach(t=>t.classList.remove('active'));document.getElementById('tab-'+id).classList.add('active');btn.classList.add('active');window.scrollTo(0,0);if(id==='control'||id==='events'){loadControlState();loadPresets();}if(id==='events'){loadEventsSnapshot();}if(id==='logs'){refreshLogs();}}\n" +
+                "async function loadEventsSnapshot(){try{const r=await fetch('/api/kandao/events');const j=await r.json();const box=document.getElementById('eventsBox');const evs=j.events||[];if(!box.textContent.trim()){box.textContent=evs.length?evs.map(e=>JSON.stringify(e)).join('\\n'):'Sin eventos todavía. Activá Callbacks HIDL o Polling DOA para recibir eventos en vivo.';}}catch(e){}}\n" +
                 "function refreshSnapshots(){snapTick=Date.now();document.querySelectorAll('img.cam-thumb').forEach(img=>{const base=img.dataset.base;if(base)img.src=base+'?t='+snapTick;});toast('Vistas actualizadas');}\n" +
                 "async function loadPresets(){const r=await fetch('/api/kandao/presets');const j=await r.json();const g=document.getElementById('presetsGrid');const list=j.presets||[];if(!list.length){g.innerHTML='<div class=\"meta\">Sin puntos guardados.</div>';return;}g.innerHTML=list.map(p=>'<div class=\"card\" style=\"padding:12px\"><div style=\"display:flex;justify-content:space-between;align-items:center\"><strong>'+p.name+'</strong><span class=\"pill\">'+p.id+'</span></div><div class=\"meta\" style=\"margin:6px 0\">'+JSON.stringify(p.params||{})+'</div><div class=\"actions\"><button class=\"ok sm\" onclick=\"applyPreset(\\''+p.id+'\\')\">Ir</button><button class=\"err sm\" onclick=\"deletePreset(\\''+p.id+'\\')\">Borrar</button></div></div>').join('');}\n" +
                 "async function saveCurrentPreset(){const nm=document.getElementById('presetName').value.trim();const cv=document.getElementById('ctlCvCmd').value.trim();const params={workMode:parseInt(document.getElementById('ctlWorkMode').value,10)||0,evValue:parseInt(document.getElementById('ctlEv').value,10)||0,volume:parseInt(document.getElementById('ctlVol').value,10)||5,fovLock:document.getElementById('ctlFovLock').checked?1:0,mirrorState:document.getElementById('ctlMirror').checked?1:0,panoramaState:document.getElementById('ctlPano').checked?1:0,rotationState:document.getElementById('ctlRot').checked?1:0};const foc=document.getElementById('ctlFocus').value;if(foc!=='')params.focus=parseInt(foc,10);if(cv)params.cvCommand=cv;await apiPost('/api/kandao/presets',{name:nm,captureCurrent:true,params:params});document.getElementById('presetName').value='';loadPresets();}\n" +
