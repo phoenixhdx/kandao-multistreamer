@@ -34,6 +34,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
+import android.util.Range;
 import android.view.Surface;
 
 import org.json.JSONArray;
@@ -117,6 +118,7 @@ public class MultiStreamService extends Service implements WebServer.Controller,
     private RtspServer mRtspServer;
     private OnvifServer mOnvifServer;
     private PresetStore mPresetStore;
+    private NtpClockSync mNtpClock;
     private final KandaoHidlSensorBridge mHidlBridge = new KandaoHidlSensorBridge();
     private NsdManager mNsdManager;
     private NsdManager.RegistrationListener mNsdListener;
@@ -194,6 +196,8 @@ public class MultiStreamService extends Service implements WebServer.Controller,
         mHidlBridge.attachContext(this);
         mPresetStore = new PresetStore(this);
         mConfig = StreamerConfig.load(this);
+        mNtpClock = new NtpClockSync(MultiStreamService::emitLog);
+        mNtpClock.start(mConfig.ntpServer, 60);
         mWebServer = new WebServer(mConfig.webPort, this);
         mWebServer.start();
         mSsdpResponder = new SsdpResponder(this, mConfig.webPort, this);
@@ -283,6 +287,10 @@ public class MultiStreamService extends Service implements WebServer.Controller,
     @Override
     public void onDestroy() {
         unregisterMdns();
+        if (mNtpClock != null) {
+            mNtpClock.stop();
+            mNtpClock = null;
+        }
         mHidlBridge.stopAudioPolling();
         if (mOnvifServer != null) {
             mOnvifServer.stop();
@@ -586,6 +594,7 @@ public class MultiStreamService extends Service implements WebServer.Controller,
                                     mOpenSessions.add(session);
                                     try {
                                         CaptureRequest.Builder builder = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
+                                        applyLowLatencyCaptureOptions(builder, cameraManager, logicalId);
                                         for (StreamChannel ch : channels) {
                                             builder.addTarget(ch.inputSurface);
                                         }
@@ -669,6 +678,7 @@ public class MultiStreamService extends Service implements WebServer.Controller,
                                     mOpenSessions.add(session);
                                     try {
                                         CaptureRequest.Builder builder = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
+                                        applyLowLatencyCaptureOptions(builder, cameraManager, ch.cameraId);
                                         builder.addTarget(ch.inputSurface);
                                         session.setRepeatingRequest(builder.build(), new CameraCaptureSession.CaptureCallback() {
                                             private long count = 0;
@@ -712,6 +722,43 @@ public class MultiStreamService extends Service implements WebServer.Controller,
                 emitLog(ch.tag() + " Error de cámara (código: " + error + ")");
             }
         }, mBackgroundHandler);
+    }
+
+    private void applyLowLatencyCaptureOptions(CaptureRequest.Builder builder, CameraManager cm, String camId) {
+        try {
+            builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
+        } catch (Throwable ignored) {}
+        try {
+            builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                    CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
+        } catch (Throwable ignored) {}
+        try {
+            builder.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST);
+            builder.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST);
+        } catch (Throwable ignored) {}
+        try {
+            int targetFps = mConfig != null ? mConfig.fps : 25;
+            CameraCharacteristics cc = cm.getCameraCharacteristics(camId);
+            Range<Integer>[] ranges = cc.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+            if (ranges != null && ranges.length > 0) {
+                Range<Integer> best = null;
+                int bestScore = Integer.MAX_VALUE;
+                for (Range<Integer> r : ranges) {
+                    if (r.getUpper() < targetFps) continue;
+                    // Preferir rango fijo [targetFps, targetFps] o el más ajustado alrededor de targetFps
+                    int spread = r.getUpper() - r.getLower();
+                    int diff = Math.abs(r.getUpper() - targetFps) * 10 + spread;
+                    if (diff < bestScore) {
+                        bestScore = diff;
+                        best = r;
+                    }
+                }
+                if (best != null) {
+                    builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, best);
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 
     private void setKandaoHidlWorkMode(int mode) {
@@ -830,6 +877,9 @@ public class MultiStreamService extends Service implements WebServer.Controller,
     public void serveKandaoEventStream(Socket socket, OutputStream out) {
         final ArrayBlockingQueue<String> queue = new ArrayBlockingQueue<>(64);
         KandaoHidlSensorBridge.EventListener listener = ev -> {
+            try {
+                ev.put("ntpTsMs", getNtpTimeMs());
+            } catch (Exception ignored) {}
             String line = "data: " + ev.toString() + "\n\n";
             if (!queue.offer(line)) {
                 queue.poll();
@@ -996,6 +1046,26 @@ public class MultiStreamService extends Service implements WebServer.Controller,
     }
 
     @Override
+    public long getNtpTimeUs() {
+        return mNtpClock != null ? mNtpClock.currentUnixTimeUs() : (System.currentTimeMillis() * 1000L);
+    }
+
+    @Override
+    public long getNtpTimeMs() {
+        return mNtpClock != null ? mNtpClock.currentUnixTimeMs() : System.currentTimeMillis();
+    }
+
+    @Override
+    public JSONObject getClockJson(Long clientSendMs) {
+        return mNtpClock != null ? mNtpClock.toJson(clientSendMs) : new JSONObject();
+    }
+
+    @Override
+    public boolean triggerNtpSync() {
+        return mNtpClock != null && mNtpClock.syncOnceSafe();
+    }
+
+    @Override
     public boolean attachWebVideoClient(String cameraId, Socket socket, OutputStream out) {
         StreamChannel target = null;
         for (StreamChannel ch : mChannels) {
@@ -1092,6 +1162,9 @@ public class MultiStreamService extends Service implements WebServer.Controller,
             obj.put("mdnsName", mMdnsRegisteredName);
             obj.put("upnpActive", mSsdpResponder != null);
             obj.put("summary", sStatusSummary);
+            if (mNtpClock != null) {
+                obj.put("clock", mNtpClock.toJson(null));
+            }
             obj.put("availableCameras", buildAvailableCamerasJson());
             if (mConfig != null) {
                 obj.put("config", mConfig.toJson());
@@ -1136,8 +1209,12 @@ public class MultiStreamService extends Service implements WebServer.Controller,
         JSONObject resp = new JSONObject();
         try {
             String oldName = mConfig.serviceName;
+            String oldNtp = mConfig.ntpServer;
             mConfig.applyJson(body);
             mConfig.save(this);
+            if (mNtpClock != null && !oldNtp.equals(mConfig.ntpServer)) {
+                mNtpClock.reconfigure(mConfig.ntpServer);
+            }
             emitLog("[+] Configuración guardada vía Web: cams=" + mConfig.cameras
                     + " basePort=" + mConfig.basePort
                     + " " + mConfig.width + "x" + mConfig.height
@@ -1235,6 +1312,8 @@ public class MultiStreamService extends Service implements WebServer.Controller,
         volatile byte[] cachedSnapshotJpeg;
         volatile long cachedSnapshotTs = 0;
         final Object snapshotLock = new Object();
+        final ArrayBlockingQueue<byte[]> rawTcpQueue = new ArrayBlockingQueue<>(3);
+        volatile Thread rawTcpWriterThread;
         volatile Fmp4Muxer.SpsPps spsPps;
         volatile byte[] fmp4InitSegment;
         final List<WebVideoClient> webClients = new CopyOnWriteArrayList<>();
@@ -1245,7 +1324,7 @@ public class MultiStreamService extends Service implements WebServer.Controller,
             }
             synchronized (snapshotLock) {
                 long now = System.currentTimeMillis();
-                if (cachedSnapshotJpeg != null && (now - cachedSnapshotTs) < 1000) {
+                if (cachedSnapshotJpeg != null && (now - cachedSnapshotTs) < 250) {
                     return cachedSnapshotJpeg;
                 }
                 byte[] cfg = codecConfig;
@@ -1261,18 +1340,25 @@ public class MultiStreamService extends Service implements WebServer.Controller,
         }
 
         private class WebVideoClient {
-            final ArrayBlockingQueue<byte[]> queue = new ArrayBlockingQueue<>(24);
+            final ArrayBlockingQueue<byte[]> queue = new ArrayBlockingQueue<>(4);
             volatile boolean active = true;
             volatile boolean waitingForKeyframe = true;
             int seqNum = 1;
             long decodeTime = 0;
 
-            void offerFrame(byte[] payload) {
-                if (!active || payload == null) return;
+            boolean offerFrame(byte[] payload, boolean isKey) {
+                if (!active || payload == null) return false;
                 if (!queue.offer(payload)) {
-                    queue.poll();
-                    queue.offer(payload);
+                    queue.clear();
+                    if (isKey || useMjpeg) {
+                        queue.offer(payload);
+                        return false;
+                    } else {
+                        waitingForKeyframe = true;
+                        return true;
+                    }
                 }
+                return false;
             }
         }
 
@@ -1382,7 +1468,7 @@ public class MultiStreamService extends Service implements WebServer.Controller,
 
                                 if (!webClients.isEmpty()) {
                                     for (WebVideoClient wvc : webClients) {
-                                        wvc.offerFrame(jpegData);
+                                        wvc.offerFrame(jpegData, true);
                                     }
                                 }
 
@@ -1416,24 +1502,51 @@ public class MultiStreamService extends Service implements WebServer.Controller,
                 }, mBackgroundHandler);
             } else {
                 emitLog(tag() + " Inicializando MediaCodec H.264 (" + width + "x" + height + ")...");
-                MediaFormat format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height);
-                format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-
                 int bitrate = (mConfig != null ? mConfig.bitrateMbps : 3) * 1000000;
                 int fps = mConfig != null ? mConfig.fps : 25;
 
-                format.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
-                format.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
-                format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
-                format.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR);
-                format.setInteger(MediaFormat.KEY_LATENCY, 0);
-                format.setInteger(MediaFormat.KEY_PRIORITY, 0);
-                format.setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1);
-
                 encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+                boolean configured = false;
+                // Tier 1: Máxima baja latencia (Baseline, 0 B-frames, operating rate alto, latency=0, CBR)
                 try {
-                    encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-                } catch (IllegalArgumentException ex) {
+                    MediaFormat f1 = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height);
+                    f1.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+                    f1.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
+                    f1.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
+                    f1.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+                    f1.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline);
+                    f1.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel4);
+                    f1.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0);
+                    f1.setInteger(MediaFormat.KEY_OPERATING_RATE, Math.max(60, fps * 2));
+                    f1.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR);
+                    f1.setInteger(MediaFormat.KEY_LATENCY, 0);
+                    f1.setInteger(MediaFormat.KEY_PRIORITY, 0);
+                    f1.setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1);
+                    encoder.configure(f1, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+                    configured = true;
+                    emitLog(tag() + " MediaCodec en modo Ultra Low-Latency (Baseline, 0 B-frames, latency=0)");
+                } catch (IllegalArgumentException ignored) {}
+
+                // Tier 2: Low-latency sin profile/B-frames explícitos
+                if (!configured) {
+                    try {
+                        MediaFormat f2 = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height);
+                        f2.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+                        f2.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
+                        f2.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
+                        f2.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+                        f2.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR);
+                        f2.setInteger(MediaFormat.KEY_LATENCY, 0);
+                        f2.setInteger(MediaFormat.KEY_PRIORITY, 0);
+                        f2.setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1);
+                        encoder.configure(f2, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+                        configured = true;
+                        emitLog(tag() + " MediaCodec en modo Low-Latency (CBR, latency=0)");
+                    } catch (IllegalArgumentException ignored) {}
+                }
+
+                // Tier 3: Fallback compatible (emuladores / encoders software)
+                if (!configured) {
                     emitLog(tag() + " Reintentando MediaCodec con perfil estándar compatible...");
                     MediaFormat basic = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height);
                     basic.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
@@ -1447,6 +1560,8 @@ public class MultiStreamService extends Service implements WebServer.Controller,
 
                 Thread pollThread = new Thread(this::pollEncoder, "Encoder-" + cameraId + "-" + port);
                 pollThread.start();
+                rawTcpWriterThread = new Thread(this::rawTcpWriterLoop, "TcpOut-" + cameraId + "-" + port);
+                rawTcpWriterThread.start();
             }
 
             Thread acceptThread = new Thread(this::acceptLoop, "Accept-" + cameraId + "-" + port);
@@ -1523,12 +1638,38 @@ public class MultiStreamService extends Service implements WebServer.Controller,
             } catch (Exception ignored) {}
         }
 
-        private void pollEncoder() {
-            MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
+        private void rawTcpWriterLoop() {
             long frameCount = 0;
             while (mStreamingActive && encoder != null) {
                 try {
-                    int idx = encoder.dequeueOutputBuffer(bufferInfo, 20000);
+                    byte[] data = rawTcpQueue.poll(1, TimeUnit.SECONDS);
+                    if (data == null || outputStream == null) continue;
+                    try {
+                        synchronized (clientLock) {
+                            if (outputStream != null) {
+                                outputStream.write(data);
+                                outputStream.flush();
+                            }
+                        }
+                        frameCount++;
+                        if (frameCount % 150 == 0) {
+                            emitLog(tag() + " Enviado TCP frame #" + frameCount + " (" + data.length + " bytes)");
+                        }
+                    } catch (Exception writeEx) {
+                        emitLog(tag() + " Cliente H.264 desconectado.");
+                        closeClient();
+                    }
+                } catch (InterruptedException ignored) {
+                    break;
+                }
+            }
+        }
+
+        private void pollEncoder() {
+            MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
+            while (mStreamingActive && encoder != null) {
+                try {
+                    int idx = encoder.dequeueOutputBuffer(bufferInfo, 5000);
                     if (idx >= 0) {
                         ByteBuffer buf = encoder.getOutputBuffer(idx);
                         if (buf != null && bufferInfo.size > 0) {
@@ -1553,10 +1694,11 @@ public class MultiStreamService extends Service implements WebServer.Controller,
                                     lastKeyframe = outData;
                                 }
                                 if (mRtspServer != null) {
-                                    mRtspServer.onH264Frame(cameraId, outData, isKeyFrame);
+                                    mRtspServer.onH264Frame(cameraId, outData, isKeyFrame, bufferInfo.presentationTimeUs);
                                 }
                                 if (!webClients.isEmpty() && fmp4InitSegment != null) {
                                     int dur = Fmp4Muxer.TIMESCALE / (mConfig != null ? mConfig.fps : 25);
+                                    boolean needSync = false;
                                     for (WebVideoClient wvc : webClients) {
                                         if (!wvc.active) continue;
                                         if (wvc.waitingForKeyframe) {
@@ -1567,31 +1709,19 @@ public class MultiStreamService extends Service implements WebServer.Controller,
                                             byte[] frag = Fmp4Muxer.buildMediaSegment(
                                                     wvc.seqNum++, wvc.decodeTime, dur, outData, isKeyFrame);
                                             wvc.decodeTime += dur;
-                                            if (frag != null) {
-                                                wvc.offerFrame(frag);
+                                            if (frag != null && wvc.offerFrame(frag, isKeyFrame)) {
+                                                needSync = true;
                                             }
                                         } catch (Exception ignored) {}
                                     }
+                                    if (needSync) requestSyncFrame();
                                 }
                             }
 
                             if (outputStream != null) {
-                                try {
-                                    synchronized (clientLock) {
-                                        if (outputStream != null) {
-                                            outputStream.write(outData);
-                                            outputStream.flush();
-                                        }
-                                    }
-                                    frameCount++;
-                                    if (frameCount % 150 == 0 || isConfig) {
-                                        emitLog(tag() + " Enviado "
-                                                + (isConfig ? "SPS/PPS" : "frame #" + frameCount)
-                                                + " (" + outData.length + " bytes)");
-                                    }
-                                } catch (Exception writeEx) {
-                                    emitLog(tag() + " Cliente H.264 desconectado.");
-                                    closeClient();
+                                if (!rawTcpQueue.offer(outData)) {
+                                    rawTcpQueue.clear();
+                                    rawTcpQueue.offer(outData);
                                 }
                             }
                         }

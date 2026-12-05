@@ -22,6 +22,7 @@
 | 🌐 **Zero-config Web Console (`:8088`)** | Browser UI with live `<video>` playback (fMP4 MSE + MJPEG), real JPEG snapshots, persistent settings, saved presets, and live audio/sensor telemetry. |
 | 🔍 **Automatic LAN discovery** | Announces itself via **mDNS / Bonjour** (`_http._tcp`), **UPnP / SSDP** (double-click in Windows Network opens the Web UI), and **ONVIF WS-Discovery**. |
 | 🎙️ **Audio DOA + OBS PTZ automation** | Bridges Kandao HIDL audio direction-of-arrival (`0–360°`) over **Server-Sent Events** (`/api/kandao/events/stream`) so `obs-network-device` can stitch the 360° panorama and steer external PTZ cameras toward active speakers. |
+| ⏱️ **NTP clock sync & RTCP SR** | Built-in RFC 4330 SNTP client (`NtpClockSync`) keeps a monotonic NTP-corrected UTC timeline, emits **RTCP Sender Reports (RFC 3550)** on RTSP streams, answers ONVIF `GetNTP`/`SetNTP`/`GetSystemDateAndTime`, and exposes `/api/clock` for multi-camera sync. |
 | 🔄 **Hands-free appliance boot** | `BootReceiver` starts `MultiStreamService` automatically after every reboot — no manual interaction on the unit. |
 
 ## Camera channels & endpoints
@@ -36,7 +37,8 @@
 | ONVIF SOAP | `http://<IP>:8088/onvif/device_service` | Profile S (`media_service`) + PTZ (`ptz_service`) |
 | UPnP / SSDP | `http://<IP>:8088/upnp/device.xml` | Device description with `presentationURL` |
 | Kandao Control API | `http://<IP>:8088/api/kandao/*` | Status, presets, CV commands & HIDL bridge |
-| Audio DOA stream | `http://<IP>:8088/api/kandao/events/stream` | Real-time SSE feed with speaker angle (`0–360°`) |
+| Audio DOA stream | `http://<IP>:8088/api/kandao/events/stream` | Real-time SSE feed with speaker angle (`0–360°`) & `ntpTsMs` |
+| NTP Clock API | `http://<IP>:8088/api/clock` | NTP offset, RTT, 64-bit NTP timestamp & `POST /api/clock/sync` |
 
 ## Build & install
 
@@ -98,6 +100,7 @@ Designed to work seamlessly with [`phoenixhdx/obs-network-device`](https://githu
 | 🌐 **Consola Web integrada (`:8088`)** | Interfaz web con reproducción `<video>` en vivo (fMP4 MSE + MJPEG), snapshots JPEG, configuración persistente, presets guardados y telemetría de audio/sensores. |
 | 🔍 **Descubrimiento automático en LAN** | Se anuncia por **mDNS / Bonjour** (`_http._tcp`), **UPnP / SSDP** (doble clic en Red de Windows abre la Web UI) y **ONVIF WS-Discovery**. |
 | 🎙️ **Audio DOA + automatización PTZ en OBS** | Expone la dirección de llegada de voz (DOA `0–360°`) vía puente HIDL por **Server-Sent Events** (`/api/kandao/events/stream`) para que `obs-network-device` arme la panorámica 360° y apunte cámaras PTZ externas hacia quien habla. |
+| ⏱️ **Reloj NTP y RTCP SR** | Cliente SNTP (RFC 4330) integrado en espacio de usuario (`NtpClockSync`) que emite **RTCP Sender Reports (RFC 3550)** con timestamp NTP de 64 bits en RTSP, responde ONVIF `GetNTP`/`SetNTP`/`GetSystemDateAndTime` y expone `/api/clock` para sincronizar múltiples cámaras. |
 | 🔄 **Arranque autónomo al encender** | `BootReceiver` levanta `MultiStreamService` automáticamente tras cada reinicio, sin intervención manual. |
 
 ## Canales y endpoints
@@ -112,7 +115,8 @@ Designed to work seamlessly with [`phoenixhdx/obs-network-device`](https://githu
 | ONVIF SOAP | `http://<IP>:8088/onvif/device_service` | Profile S (`media_service`) + PTZ (`ptz_service`) |
 | UPnP / SSDP | `http://<IP>:8088/upnp/device.xml` | Descriptor de dispositivo con `presentationURL` |
 | API de control Kandao | `http://<IP>:8088/api/kandao/*` | Estado, presets, comandos CV y puente HIDL |
-| Eventos Audio DOA | `http://<IP>:8088/api/kandao/events/stream` | Feed SSE en tiempo real con el ángulo de voz (`0–360°`) |
+| Eventos Audio DOA | `http://<IP>:8088/api/kandao/events/stream` | Feed SSE en tiempo real con el ángulo de voz (`0–360°`) y `ntpTsMs` |
+| API Reloj NTP | `http://<IP>:8088/api/clock` | Offset NTP, RTT, timestamp NTP 64-bit y `POST /api/clock/sync` |
 
 ## Compilación e instalación
 

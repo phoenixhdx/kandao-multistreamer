@@ -25,6 +25,7 @@ public class StreamerConfig {
     public int rtspPort = 8554;
     public boolean onvifEnabled = true;
     public String serviceName = "Kandao-MultiStreamer";
+    public String ntpServer = "pool.ntp.org";
 
     public static StreamerConfig load(Context ctx) {
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -41,6 +42,7 @@ public class StreamerConfig {
         c.rtspPort = prefs.getInt("rtspPort", c.rtspPort);
         c.onvifEnabled = prefs.getBoolean("onvifEnabled", c.onvifEnabled);
         c.serviceName = prefs.getString("serviceName", c.serviceName);
+        c.ntpServer = prefs.getString("ntpServer", c.ntpServer);
         c.sanitize();
         return c;
     }
@@ -61,6 +63,7 @@ public class StreamerConfig {
                 .putInt("rtspPort", rtspPort)
                 .putBoolean("onvifEnabled", onvifEnabled)
                 .putString("serviceName", serviceName)
+                .putString("ntpServer", ntpServer)
                 .apply();
     }
 
@@ -84,6 +87,9 @@ public class StreamerConfig {
         if (serviceName == null || serviceName.trim().isEmpty()) {
             serviceName = "Kandao-MultiStreamer";
         }
+        if (ntpServer == null || ntpServer.trim().isEmpty()) {
+            ntpServer = "pool.ntp.org";
+        }
     }
 
     public JSONObject toJson() throws JSONException {
@@ -101,6 +107,7 @@ public class StreamerConfig {
         obj.put("rtspPort", rtspPort);
         obj.put("onvifEnabled", onvifEnabled);
         obj.put("serviceName", serviceName);
+        obj.put("ntpServer", ntpServer);
         return obj;
     }
 
@@ -128,6 +135,7 @@ public class StreamerConfig {
         if (obj.has("rtspPort")) rtspPort = obj.optInt("rtspPort", rtspPort);
         if (obj.has("onvifEnabled")) onvifEnabled = obj.optBoolean("onvifEnabled", onvifEnabled);
         if (obj.has("serviceName")) serviceName = obj.optString("serviceName", serviceName);
+        if (obj.has("ntpServer")) ntpServer = obj.optString("ntpServer", ntpServer);
         sanitize();
     }
 }

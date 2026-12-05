@@ -99,7 +99,7 @@ public class SnapshotGenerator {
         Image.Plane[] planes = image.getPlanes();
         if (planes.length < 3) return null;
 
-        // Plano Y
+        // Plano Y (copia por filas cuando yPixelStride == 1)
         ByteBuffer yBuf = planes[0].getBuffer();
         int yRowStride = planes[0].getRowStride();
         int yPixelStride = planes[0].getPixelStride();
@@ -107,6 +107,12 @@ public class SnapshotGenerator {
         if (yPixelStride == 1 && yRowStride == width) {
             yBuf.get(nv21, 0, ySize);
             pos = ySize;
+        } else if (yPixelStride == 1) {
+            for (int r = 0; r < height; r++) {
+                yBuf.position(r * yRowStride);
+                yBuf.get(nv21, pos, width);
+                pos += width;
+            }
         } else {
             byte[] row = new byte[yRowStride];
             for (int r = 0; r < height; r++) {

@@ -41,6 +41,9 @@ public class WebServer {
         JSONObject applyPreset(String id);
         JSONObject deletePreset(String id);
         boolean attachWebVideoClient(String cameraId, Socket socket, OutputStream out);
+        long getNtpTimeMs();
+        JSONObject getClockJson(Long clientSendMs);
+        boolean triggerNtpSync();
         void log(String msg);
     }
 
@@ -92,6 +95,7 @@ public class WebServer {
 
     private void handleClient(Socket socket) {
         try {
+            socket.setTcpNoDelay(true);
             socket.setSoTimeout(5000);
             InputStream in = socket.getInputStream();
             OutputStream out = socket.getOutputStream();
@@ -156,7 +160,8 @@ public class WebServer {
                     sendText(out, "503 Service Unavailable", "application/json; charset=utf-8",
                             "{\"error\":\"Snapshot not ready for camera " + camId + "\"}", headOnly);
                 } else {
-                    sendBytes(out, "200 OK", "image/jpeg", jpg, headOnly);
+                    sendBytes(out, "200 OK", "image/jpeg", jpg, headOnly,
+                            "X-Capture-NTP-Ms: " + mController.getNtpTimeMs() + "\r\n");
                 }
             } else if ("GET".equals(method) && path.startsWith("/stream/")) {
                 String file = path.substring("/stream/".length());
@@ -168,6 +173,22 @@ public class WebServer {
                 }
             } else if (isGetOrHead && "/api/status".equals(path)) {
                 sendText(out, "200 OK", "application/json; charset=utf-8", mController.getStatusJson().toString(), headOnly);
+            } else if (isGetOrHead && "/api/clock".equals(path)) {
+                Long clientSendMs = null;
+                if (qIdx >= 0) {
+                    String query = rawPath.substring(qIdx + 1);
+                    for (String kv : query.split("&")) {
+                        if (kv.startsWith("clientSendMs=")) {
+                            try { clientSendMs = Long.parseLong(kv.substring("clientSendMs=".length())); } catch (NumberFormatException ignored) {}
+                        }
+                    }
+                }
+                sendText(out, "200 OK", "application/json; charset=utf-8", mController.getClockJson(clientSendMs).toString(), headOnly);
+            } else if ("POST".equals(method) && "/api/clock/sync".equals(path)) {
+                boolean ok = mController.triggerNtpSync();
+                JSONObject resp = mController.getClockJson(null);
+                resp.put("ok", ok);
+                sendText(out, "200 OK", "application/json; charset=utf-8", resp.toString(), false);
             } else if (isGetOrHead && ("/api/sensors".equals(path) || "/api/kandao/state".equals(path))) {
                 sendText(out, "200 OK", "application/json; charset=utf-8", mController.getKandaoControlState().toString(), headOnly);
             } else if (isGetOrHead && "/api/kandao/events".equals(path)) {
@@ -245,6 +266,10 @@ public class WebServer {
     }
 
     private void sendBytes(OutputStream out, String status, String contentType, byte[] bodyBytes, boolean headOnly) throws Exception {
+        sendBytes(out, status, contentType, bodyBytes, headOnly, "");
+    }
+
+    private void sendBytes(OutputStream out, String status, String contentType, byte[] bodyBytes, boolean headOnly, String extraHeaders) throws Exception {
         String headers = "HTTP/1.1 " + status + "\r\n" +
                 "Content-Type: " + contentType + "\r\n" +
                 "Content-Length: " + bodyBytes.length + "\r\n" +
@@ -252,6 +277,7 @@ public class WebServer {
                 "Access-Control-Allow-Methods: GET, POST, HEAD, OPTIONS\r\n" +
                 "Access-Control-Allow-Headers: Content-Type\r\n" +
                 "Cache-Control: no-store\r\n" +
+                (extraHeaders != null ? extraHeaders : "") +
                 "Connection: close\r\n\r\n";
         out.write(headers.getBytes(StandardCharsets.UTF_8));
         if (!headOnly && bodyBytes.length > 0) {
@@ -289,10 +315,11 @@ public class WebServer {
                 "function startMse(url,mime){const ms=new MediaSource();video.src=URL.createObjectURL(ms);ms.addEventListener('sourceopen',async()=>{" +
                 "const sb=ms.addSourceBuffer(mime);sb.mode='segments';const q=[];let u=false;" +
                 "function flush(){if(u||!q.length||sb.updating)return;u=true;try{sb.appendBuffer(q.shift());}catch(e){u=false;}}" +
-                "sb.addEventListener('updateend',()=>{u=false;try{if(video.buffered.length){const end=video.buffered.end(video.buffered.length-1);" +
-                "if(end-video.currentTime>0.9)video.currentTime=end-0.15;if(video.buffered.start(0)<end-8&&!sb.updating){sb.remove(video.buffered.start(0),end-4);return;}}}catch(e){}flush();});" +
-                "try{const resp=await fetch(url);if(!resp.ok){st.textContent='Error HTTP '+resp.status;return;}st.textContent='En vivo (H.264 fMP4 MSE)';video.play().catch(()=>{});" +
-                "const reader=resp.body.getReader();while(true){const{done,value}=await reader.read();if(done)break;if(value&&value.byteLength){q.push(value);if(q.length>40)q.splice(0,q.length-20);flush();}}" +
+                "sb.addEventListener('updateend',()=>{u=false;try{if(video.buffered.length){const end=video.buffered.end(video.buffered.length-1);const lag=end-video.currentTime;" +
+                "if(lag>0.35){video.currentTime=end-0.05;video.playbackRate=1.0;}else if(lag>0.16){video.playbackRate=1.08;}else{video.playbackRate=1.0;}" +
+                "if(video.buffered.start(0)<end-4&&!sb.updating){sb.remove(video.buffered.start(0),end-2);return;}}}catch(e){}flush();});" +
+                "try{const resp=await fetch(url);if(!resp.ok){st.textContent='Error HTTP '+resp.status;return;}st.textContent='En vivo (H.264 fMP4 MSE Low-Latency)';video.play().catch(()=>{});" +
+                "const reader=resp.body.getReader();while(true){const{done,value}=await reader.read();if(done)break;if(value&&value.byteLength){q.push(value);if(q.length>8)q.splice(0,q.length-4);flush();}}" +
                 "}catch(e){st.textContent='Desconectado: '+e.message;}});}\n" +
                 "start().catch(e=>st.textContent='Error: '+e.message);\n</script>\n</body>\n</html>";
     }
@@ -371,8 +398,9 @@ public class WebServer {
                 "        <label class=\"field\">Bitrate H.264 (Mbps)<input id=\"cfgBitrate\" type=\"number\" min=\"1\" max=\"20\"></label>\n" +
                 "        <label class=\"field\">FPS<input id=\"cfgFps\" type=\"number\" min=\"10\" max=\"30\"></label>\n" +
                 "        <label class=\"field\">Nombre de red (mDNS / Windows)<input id=\"cfgName\"></label>\n" +
+                "        <label class=\"field\">Servidor NTP (reloj sync)<input id=\"cfgNtp\" placeholder=\"pool.ntp.org o IP local\"></label>\n" +
                 "      </div>\n" +
-                "      <div class=\"actions\" style=\"margin-top:14px\"><button onclick=\"saveConfig(true)\">Guardar y Aplicar</button><button class=\"sec\" onclick=\"saveConfig(false)\">Solo Guardar</button></div>\n" +
+                "      <div class=\"actions\" style=\"margin-top:14px\"><button onclick=\"saveConfig(true)\">Guardar y Aplicar</button><button class=\"sec\" onclick=\"saveConfig(false)\">Solo Guardar</button><button class=\"sec\" onclick=\"apiPost('/api/clock/sync')\">Sincronizar NTP ahora</button></div>\n" +
                 "    </div>\n" +
                 "  </div>\n" +
                 "\n" +
@@ -481,17 +509,18 @@ public class WebServer {
                 "  if(j.hidlMethods&&j.hidlMethods.length){const sel=document.getElementById('invMethod');if(sel.options.length<=1){sel.innerHTML=j.hidlMethods.map(sig=>{const name=sig.split('(')[0];return '<option value=\"'+name+'\">'+sig+'</option>';}).join('');}}\n" +
                 "}\n" +
                 "function getSelectedCameras(){return [...document.querySelectorAll('#camPicker input[type=checkbox]:checked')].map(c=>c.value).join(',');}\n" +
-                "async function saveConfig(apply){const cams=getSelectedCameras();if(!cams){toast('Seleccioná al menos una cámara');return;}await apiPost('/api/config',{cameras:cams,basePort:parseInt(document.getElementById('cfgBasePort').value,10)||5600,resolution:document.getElementById('cfgRes').value,format:document.getElementById('cfgFormat').value,strategy:document.getElementById('cfgStrategy').value,bitrateMbps:parseInt(document.getElementById('cfgBitrate').value,10)||3,fps:parseInt(document.getElementById('cfgFps').value,10)||25,serviceName:document.getElementById('cfgName').value.trim(),apply:apply});}\n" +
+                "async function saveConfig(apply){const cams=getSelectedCameras();if(!cams){toast('Seleccioná al menos una cámara');return;}await apiPost('/api/config',{cameras:cams,basePort:parseInt(document.getElementById('cfgBasePort').value,10)||5600,resolution:document.getElementById('cfgRes').value,format:document.getElementById('cfgFormat').value,strategy:document.getElementById('cfgStrategy').value,bitrateMbps:parseInt(document.getElementById('cfgBitrate').value,10)||3,fps:parseInt(document.getElementById('cfgFps').value,10)||25,serviceName:document.getElementById('cfgName').value.trim(),ntpServer:document.getElementById('cfgNtp').value.trim()||'pool.ntp.org',apply:apply});}\n" +
                 "function renderCameraPicker(available,selectedCsv){const selected=new Set((selectedCsv||'').split(',').map(x=>x.trim()).filter(Boolean));const box=document.getElementById('camPicker');if(!available||!available.length){box.innerHTML='<div>No se detectaron cámaras.</div>';return;}box.innerHTML=available.map(cam=>'<label class=\"cam-opt\"><input type=\"checkbox\" value=\"'+cam.id+'\" '+(selected.has(String(cam.id))?'checked':'')+'><span><strong>'+cam.label+'</strong></span></label>').join('');}\n" +
                 "async function refreshStatus(){\n" +
                 "  const r=await fetch('/api/status');const s=await r.json();\n" +
                 "  const b=document.getElementById('stateBadge');b.textContent=s.running?'ACTIVO':'DETENIDO';b.className='badge '+(s.running?'on':'off');\n" +
-                "  document.getElementById('metaInfo').textContent='IP: '+s.ip+' | mDNS: '+(s.mdnsRegistered?s.mdnsName:'off')+' | UPnP: '+(s.upnpActive?'ON':'off')+' | '+s.summary;\n" +
+                "  const clk=s.clock?(' | NTP: '+(s.clock.synced?(s.clock.ntpServer+' ('+s.clock.offsetMs+'ms, rtt '+s.clock.rttMs+'ms)'):'sin sync ('+s.clock.ntpServer+')')):'';\n" +
+                "  document.getElementById('metaInfo').textContent='IP: '+s.ip+' | mDNS: '+(s.mdnsRegistered?s.mdnsName:'off')+' | UPnP: '+(s.upnpActive?'ON':'off')+clk+' | '+s.summary;\n" +
                 "  const ob=document.getElementById('onvifBox');\n" +
                 "  ob.innerHTML='<div><strong>ONVIF URL:</strong> <code>'+s.onvifUrl+'</code> <button class=\"sec\" style=\"padding:3px 8px;margin-left:6px\" onclick=\"copyText(\\''+s.onvifUrl+'\\')\">Copiar</button></div>'+\n" +
                 "    '<div style=\"margin-top:6px\"><strong>RTSP:</strong> <code>rtsp://'+s.ip+':'+(s.rtspPort||8554)+'/cam2</code> | <code>rtsp://'+s.ip+':'+(s.rtspPort||8554)+'/cam3</code></div>'+\n" +
                 "    '<div style=\"margin-top:6px\"><strong>Snapshots JPEG:</strong> <a class=\"btn sec\" style=\"padding:3px 8px\" href=\"/snapshot/2.jpg\" target=\"_blank\">Cam 2 JPG</a> <a class=\"btn sec\" style=\"padding:3px 8px\" href=\"/snapshot/3.jpg\" target=\"_blank\">Cam 3 JPG</a></div>';\n" +
-                "  if(!formLoaded&&s.config){renderCameraPicker(s.availableCameras,s.config.cameras);document.getElementById('cfgBasePort').value=s.config.basePort;document.getElementById('cfgRes').value=s.config.resolution;document.getElementById('cfgFormat').value=s.config.format;document.getElementById('cfgStrategy').value=s.config.strategy;document.getElementById('cfgBitrate').value=s.config.bitrateMbps;document.getElementById('cfgFps').value=s.config.fps;document.getElementById('cfgName').value=s.config.serviceName;formLoaded=true;}\n" +
+                "  if(!formLoaded&&s.config){renderCameraPicker(s.availableCameras,s.config.cameras);document.getElementById('cfgBasePort').value=s.config.basePort;document.getElementById('cfgRes').value=s.config.resolution;document.getElementById('cfgFormat').value=s.config.format;document.getElementById('cfgStrategy').value=s.config.strategy;document.getElementById('cfgBitrate').value=s.config.bitrateMbps;document.getElementById('cfgFps').value=s.config.fps;document.getElementById('cfgName').value=s.config.serviceName;document.getElementById('cfgNtp').value=s.config.ntpServer||'pool.ntp.org';formLoaded=true;}\n" +
                 "  const g=document.getElementById('channelsGrid');\n" +
                 "  lastChannels=s.channels||[];\n" +
                 "  if(!lastChannels.length){g.innerHTML='<div class=\"card\">Sin streams activos.</div>';return;}\n" +

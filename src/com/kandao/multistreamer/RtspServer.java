@@ -38,6 +38,7 @@ public class RtspServer {
         int getFps();
         boolean hasCamera(String cameraId);
         void requestSyncFrame(String cameraId);
+        long getNtpTimeUs();
         void log(String msg);
     }
 
@@ -55,17 +56,26 @@ public class RtspServer {
         final int ssrc = new Random().nextInt();
         int seqNum = new Random().nextInt(30000);
         long rtpTimestamp = 0;
+        long rtpPacketCount = 0;
+        long rtpOctetCount = 0;
+        long lastRtcpSrMs = 0;
+        long rtpBasePtsUs = -1;
+        long rtpBaseRandom = (new Random().nextInt() & 0x7FFFFFFFL);
         volatile boolean playing = false;
         volatile boolean active = true;
         volatile boolean waitingForKeyframe = true;
-        final ArrayBlockingQueue<FrameItem> queue = new ArrayBlockingQueue<>(24);
+        final ArrayBlockingQueue<FrameItem> queue = new ArrayBlockingQueue<>(3);
 
         static class FrameItem {
             final byte[] annexB;
             final boolean isKey;
-            FrameItem(byte[] annexB, boolean isKey) {
+            final long ptsUs;
+            final long captureNtpUs;
+            FrameItem(byte[] annexB, boolean isKey, long ptsUs, long captureNtpUs) {
                 this.annexB = annexB;
                 this.isKey = isKey;
+                this.ptsUs = ptsUs;
+                this.captureNtpUs = captureNtpUs;
             }
         }
 
@@ -83,17 +93,25 @@ public class RtspServer {
             this.udpSocket = udpSocket;
         }
 
-        void offer(byte[] annexB, boolean isKey) {
-            if (!active || !playing) return;
+        boolean offer(byte[] annexB, boolean isKey, long ptsUs, long captureNtpUs) {
+            if (!active || !playing) return false;
             if (waitingForKeyframe) {
-                if (!isKey) return;
+                if (!isKey) return false;
                 waitingForKeyframe = false;
             }
-            FrameItem item = new FrameItem(annexB, isKey);
+            FrameItem item = new FrameItem(annexB, isKey, ptsUs, captureNtpUs);
             if (!queue.offer(item)) {
-                queue.poll();
-                queue.offer(item);
+                // Cola llena: vaciar frames viejos para mantener latencia mínima
+                queue.clear();
+                if (isKey) {
+                    queue.offer(item);
+                    return false;
+                } else {
+                    waitingForKeyframe = true;
+                    return true; // indicar al servidor que pida sync frame
+                }
             }
+            return false;
         }
 
         void close() {
@@ -150,12 +168,19 @@ public class RtspServer {
     /**
      * Llamado por MultiStreamService cada vez que MediaCodec entrega un frame H.264 Annex-B.
      */
-    public void onH264Frame(String cameraId, byte[] annexB, boolean isKeyFrame) {
+    public void onH264Frame(String cameraId, byte[] annexB, boolean isKeyFrame, long presentationTimeUs) {
         if (!mRunning || mClients.isEmpty()) return;
+        long ntpUs = mProvider.getNtpTimeUs();
+        boolean needSync = false;
         for (RtspClient client : mClients) {
             if (client.active && client.playing && client.cameraId.equals(cameraId)) {
-                client.offer(annexB, isKeyFrame);
+                if (client.offer(annexB, isKeyFrame, presentationTimeUs, ntpUs)) {
+                    needSync = true;
+                }
             }
+        }
+        if (needSync) {
+            mProvider.requestSyncFrame(cameraId);
         }
     }
 
@@ -290,19 +315,40 @@ public class RtspServer {
     }
 
     private void sendRtpLoop(RtspClient client) {
-        int tsStep = 90000 / Math.max(10, mProvider.getFps());
+        ByteArrayOutputStream tcpBatch = client.useTcpInterleaved ? new ByteArrayOutputStream(65536) : null;
         try {
             while (mRunning && client.active && client.playing) {
                 RtspClient.FrameItem item = client.queue.poll(2, TimeUnit.SECONDS);
                 if (item == null) continue;
+
+                long ptsUs = item.ptsUs > 0 ? item.ptsUs : (System.nanoTime() / 1000L);
+                if (client.rtpBasePtsUs < 0) {
+                    client.rtpBasePtsUs = ptsUs;
+                }
+                long relUs = Math.max(0L, ptsUs - client.rtpBasePtsUs);
+                client.rtpTimestamp = (client.rtpBaseRandom + ((relUs * 90L) / 1000L)) & 0xFFFFFFFFL;
+
+                // Emitir RTCP Sender Report (RFC 3550) con timestamp NTP de 64 bits al iniciar y cada 1.5s
+                long nowMs = System.currentTimeMillis();
+                if (client.lastRtcpSrMs == 0 || (nowMs - client.lastRtcpSrMs) >= 1500) {
+                    sendRtcpSenderReport(client, item.captureNtpUs, client.rtpTimestamp);
+                    client.lastRtcpSrMs = nowMs;
+                }
+
+                if (tcpBatch != null) tcpBatch.reset();
                 List<byte[]> nalus = Fmp4Muxer.splitAnnexBNalus(item.annexB);
                 for (int i = 0; i < nalus.size(); i++) {
                     byte[] nalu = nalus.get(i);
                     if (nalu.length == 0) continue;
                     boolean lastNalu = (i == nalus.size() - 1);
-                    sendNaluRtp(client, nalu, client.rtpTimestamp, lastNalu);
+                    sendNaluRtp(client, nalu, client.rtpTimestamp, lastNalu, tcpBatch);
                 }
-                client.rtpTimestamp = (client.rtpTimestamp + tsStep) & 0xFFFFFFFFL;
+                if (tcpBatch != null && tcpBatch.size() > 0) {
+                    synchronized (client.tcpOut) {
+                        tcpBatch.writeTo(client.tcpOut);
+                        client.tcpOut.flush();
+                    }
+                }
             }
         } catch (Exception ignored) {
         } finally {
@@ -311,11 +357,54 @@ public class RtspServer {
         }
     }
 
-    private void sendNaluRtp(RtspClient client, byte[] nalu, long ts, boolean markerAtEnd) throws IOException {
+    /**
+     * Construye y envía un paquete RTCP Sender Report (PT=200, 28 bytes) asociando el
+     * reloj NTP de 64 bits con el timestamp RTP de 90 kHz para sincronización multi-cámara.
+     */
+    private void sendRtcpSenderReport(RtspClient client, long unixUs, long rtpTs) throws IOException {
+        long ntp64 = NtpClockSync.unixUsToNtp64(unixUs);
+        byte[] sr = new byte[28];
+        sr[0] = (byte) 0x80; // V=2, P=0, RC=0
+        sr[1] = (byte) 200;  // PT=200 (SR)
+        sr[2] = 0x00;
+        sr[3] = 0x06;        // length = 6 (7 32-bit words - 1 = 28 bytes)
+        writeIntBE(sr, 4, client.ssrc);
+        writeIntBE(sr, 8, (int) ((ntp64 >>> 32) & 0xFFFFFFFFL));
+        writeIntBE(sr, 12, (int) (ntp64 & 0xFFFFFFFFL));
+        writeIntBE(sr, 16, (int) (rtpTs & 0xFFFFFFFFL));
+        writeIntBE(sr, 20, (int) (client.rtpPacketCount & 0xFFFFFFFFL));
+        writeIntBE(sr, 24, (int) (client.rtpOctetCount & 0xFFFFFFFFL));
+
+        if (client.useTcpInterleaved) {
+            byte[] frame = new byte[4 + sr.length];
+            frame[0] = '$';
+            frame[1] = (byte) ((client.interleavedChannel + 1) & 0xFF);
+            frame[2] = (byte) ((sr.length >> 8) & 0xFF);
+            frame[3] = (byte) (sr.length & 0xFF);
+            System.arraycopy(sr, 0, frame, 4, sr.length);
+            synchronized (client.tcpOut) {
+                client.tcpOut.write(frame);
+                client.tcpOut.flush();
+            }
+        } else if (client.udpSocket != null) {
+            DatagramPacket dp = new DatagramPacket(sr, sr.length, client.udpAddr, client.udpPort + 1);
+            client.udpSocket.send(dp);
+        }
+    }
+
+    private static void writeIntBE(byte[] buf, int off, int val) {
+        buf[off]     = (byte) ((val >>> 24) & 0xFF);
+        buf[off + 1] = (byte) ((val >>> 16) & 0xFF);
+        buf[off + 2] = (byte) ((val >>> 8) & 0xFF);
+        buf[off + 3] = (byte) (val & 0xFF);
+    }
+
+    private void sendNaluRtp(RtspClient client, byte[] nalu, long ts, boolean markerAtEnd,
+                             ByteArrayOutputStream tcpBatch) throws IOException {
         final int maxPayload = 1380;
         if (nalu.length <= maxPayload) {
             byte[] rtp = buildRtpPacket(client, nalu, 0, nalu.length, ts, markerAtEnd, false, (byte) 0, (byte) 0);
-            deliverRtp(client, rtp);
+            deliverRtp(client, rtp, tcpBatch);
         } else {
             // RFC 6184 FU-A Fragmentation
             byte nalHeader = nalu[0];
@@ -329,7 +418,7 @@ public class RtspServer {
                 boolean isEnd = (remaining == chunkLen);
                 byte fuHeader = (byte) (nalType | (isStart ? 0x80 : 0) | (isEnd ? 0x40 : 0));
                 byte[] rtp = buildRtpPacket(client, nalu, offset, chunkLen, ts, isEnd && markerAtEnd, true, fuIndicator, fuHeader);
-                deliverRtp(client, rtp);
+                deliverRtp(client, rtp, tcpBatch);
                 offset += chunkLen;
                 remaining -= chunkLen;
             }
@@ -363,18 +452,28 @@ public class RtspServer {
         return pkt;
     }
 
-    private void deliverRtp(RtspClient client, byte[] rtp) throws IOException {
+    private void deliverRtp(RtspClient client, byte[] rtp, ByteArrayOutputStream tcpBatch) throws IOException {
+        client.rtpPacketCount++;
+        client.rtpOctetCount += Math.max(0, rtp.length - 12);
         if (client.useTcpInterleaved) {
-            synchronized (client.tcpOut) {
-                byte[] hdr = new byte[]{
-                        '$',
-                        (byte) (client.interleavedChannel & 0xFF),
-                        (byte) ((rtp.length >> 8) & 0xFF),
-                        (byte) (rtp.length & 0xFF)
-                };
-                client.tcpOut.write(hdr);
-                client.tcpOut.write(rtp);
-                client.tcpOut.flush();
+            if (tcpBatch != null) {
+                tcpBatch.write('$');
+                tcpBatch.write(client.interleavedChannel & 0xFF);
+                tcpBatch.write((rtp.length >> 8) & 0xFF);
+                tcpBatch.write(rtp.length & 0xFF);
+                tcpBatch.write(rtp, 0, rtp.length);
+            } else {
+                synchronized (client.tcpOut) {
+                    byte[] hdr = new byte[]{
+                            '$',
+                            (byte) (client.interleavedChannel & 0xFF),
+                            (byte) ((rtp.length >> 8) & 0xFF),
+                            (byte) (rtp.length & 0xFF)
+                    };
+                    client.tcpOut.write(hdr);
+                    client.tcpOut.write(rtp);
+                    client.tcpOut.flush();
+                }
             }
         } else if (client.udpSocket != null) {
             DatagramPacket dp = new DatagramPacket(rtp, rtp.length, client.udpAddr, client.udpPort);

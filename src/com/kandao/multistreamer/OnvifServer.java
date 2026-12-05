@@ -153,6 +153,33 @@ public class OnvifServer {
         if (soapXml.contains("GetSystemDateAndTime")) {
             return wrapSoap(buildGetSystemDateAndTime());
         }
+        if (soapXml.contains("GetNTP")) {
+            String ntpHost = (cfg != null && cfg.ntpServer != null && !cfg.ntpServer.isEmpty())
+                    ? cfg.ntpServer : "pool.ntp.org";
+            boolean isIp = ntpHost.matches("\\d+\\.\\d+\\.\\d+\\.\\d+");
+            String hostXml = isIp
+                    ? "<tt:Type>IPv4</tt:Type><tt:IPv4Address>" + ntpHost + "</tt:IPv4Address>"
+                    : "<tt:Type>DNS</tt:Type><tt:DNSname>" + ntpHost + "</tt:DNSname>";
+            return wrapSoap(
+                    "<tds:GetNTPResponse><tds:NTPInformation>" +
+                            "<tt:FromDHCP>false</tt:FromDHCP>" +
+                            "<tt:NTPManual>" + hostXml + "</tt:NTPManual>" +
+                    "</tds:NTPInformation></tds:GetNTPResponse>");
+        }
+        if (soapXml.contains("SetNTP")) {
+            String newHost = extractXmlValue(soapXml, "IPv4Address");
+            if (newHost == null || newHost.isEmpty()) {
+                newHost = extractXmlValue(soapXml, "DNSname");
+            }
+            if (newHost != null && !newHost.isEmpty()) {
+                try {
+                    org.json.JSONObject upd = new org.json.JSONObject();
+                    upd.put("ntpServer", newHost);
+                    mController.updateConfig(upd, false);
+                } catch (Exception ignored) {}
+            }
+            return wrapSoap("<tds:SetNTPResponse/>");
+        }
         if (soapXml.contains("GetDeviceInformation")) {
             return wrapSoap(
                     "<tds:GetDeviceInformationResponse>" +
@@ -299,6 +326,10 @@ public class OnvifServer {
 
     private String buildGetSystemDateAndTime() {
         Calendar c = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        long ntpMs = mController.getNtpTimeMs();
+        if (ntpMs > 0) {
+            c.setTimeInMillis(ntpMs);
+        }
         return "<tds:GetSystemDateAndTimeResponse><tds:SystemDateAndTime>" +
                 "<tt:DateTimeType>NTP</tt:DateTimeType>" +
                 "<tt:DaylightSavings>false</tt:DaylightSavings>" +
@@ -336,7 +367,7 @@ public class OnvifServer {
                 "<tt:Quality>5</tt:Quality>" +
                 "<tt:RateControl><tt:FrameRateLimit>" + fps + "</tt:FrameRateLimit>" +
                 "<tt:EncodingInterval>1</tt:EncodingInterval><tt:BitrateLimit>" + bitrateKbps + "</tt:BitrateLimit></tt:RateControl>" +
-                "<tt:H264><tt:GovLength>" + fps + "</tt:GovLength><tt:H264Profile>High</tt:H264Profile></tt:H264>" +
+                "<tt:H264><tt:GovLength>" + fps + "</tt:GovLength><tt:H264Profile>Baseline</tt:H264Profile></tt:H264>" +
                 "<tt:SessionTimeout>PT60S</tt:SessionTimeout>" +
                 "</tt:VideoEncoderConfiguration>" +
                 "</trt:Profiles>";
@@ -350,7 +381,7 @@ public class OnvifServer {
                 "<tt:Quality>5</tt:Quality>" +
                 "<tt:RateControl><tt:FrameRateLimit>" + fps + "</tt:FrameRateLimit>" +
                 "<tt:EncodingInterval>1</tt:EncodingInterval><tt:BitrateLimit>" + bitrateKbps + "</tt:BitrateLimit></tt:RateControl>" +
-                "<tt:H264><tt:GovLength>" + fps + "</tt:GovLength><tt:H264Profile>High</tt:H264Profile></tt:H264>" +
+                "<tt:H264><tt:GovLength>" + fps + "</tt:GovLength><tt:H264Profile>Baseline</tt:H264Profile></tt:H264>" +
                 "<tt:SessionTimeout>PT60S</tt:SessionTimeout>" +
                 "</trt:Configurations>";
     }
