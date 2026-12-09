@@ -200,6 +200,7 @@ public class MultiStreamService extends Service implements WebServer.Controller,
         super.onCreate();
         createNotificationChannel();
         mHidlBridge.attachContext(this);
+        mHidlBridge.configureEvents(true, true, 300);
         mPresetStore = new PresetStore(this);
         mConfig = StreamerConfig.load(this);
         mNtpClock = new NtpClockSync(MultiStreamService::emitLog);

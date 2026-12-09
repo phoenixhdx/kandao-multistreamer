@@ -6,6 +6,8 @@ import android.media.AudioManager;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -18,6 +20,8 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Control API completa para la Kandao Meeting Pro sobre vendor.mediatek.hardware.kandaohidl@1.0
@@ -39,7 +43,13 @@ public class KandaoHidlSensorBridge {
     private volatile String mLastError = "";
     private volatile boolean mCallbacksSubscribed = false;
     private volatile boolean mAudioPolling = false;
+    private volatile String mAudioSource = "none";
+    private volatile JSONObject mLastAudioDoa = null;
+    private volatile Process mLogcatProc = null;
     private Thread mAudioPollThread;
+
+    private static final Pattern LOGCAT_DOA_PATTERN = Pattern.compile(
+            "setKandaoHidlAudioValue::.*?u64TimeStamp\\s*=\\s*(\\d+).*?doa\\s*=\\s*([-\\d.]+).*?VadFlag\\s*=\\s*(\\d+).*?signalLevel\\s*=\\s*([-\\d.]+)");
 
     private final Deque<JSONObject> mEventHistory = new ArrayDeque<>(MAX_EVENTS);
     private final List<EventListener> mEventListeners = new CopyOnWriteArrayList<>();
@@ -180,16 +190,75 @@ public class KandaoHidlSensorBridge {
         if (mAudioPolling) return;
         mAudioPolling = true;
         mAudioPollThread = new Thread(() -> {
-            while (mAudioPolling) {
-                try {
-                    if (connect()) {
+            if (connect()) {
+                mAudioSource = "hidl";
+                while (mAudioPolling) {
+                    try {
                         Object audioVal = readAudioValue();
-                        emitEvent("AUDIO_DOA", summarizeObjectFields(audioVal));
+                        Object payload = summarizeObjectFields(audioVal);
+                        if (payload instanceof JSONObject) {
+                            mLastAudioDoa = (JSONObject) payload;
+                        }
+                        emitEvent("AUDIO_DOA", payload);
+                        Thread.sleep(intervalMs);
+                    } catch (InterruptedException e) {
+                        break;
+                    } catch (Throwable ignored) {}
+                }
+                return;
+            }
+
+            // Fallback estándar vía permiso android.permission.READ_LOGS:
+            // El HAL nativo Kandaohidl emite doa, VadFlag y signalLevel en logcat (~30 Hz).
+            mAudioSource = "logcat_hal";
+            long lastEmitMs = 0L;
+            int lastVad = -1;
+            while (mAudioPolling) {
+                Process proc = null;
+                try {
+                    proc = new ProcessBuilder("logcat", "-v", "raw", "-T", "1").redirectErrorStream(true).start();
+                    mLogcatProc = proc;
+                    try (BufferedReader br = new BufferedReader(new InputStreamReader(proc.getInputStream()))) {
+                        String line;
+                        while (mAudioPolling && (line = br.readLine()) != null) {
+                            if (!line.contains("setKandaoHidlAudioValue::")) continue;
+                            Matcher m = LOGCAT_DOA_PATTERN.matcher(line);
+                            if (!m.find()) continue;
+
+                            long ts = Long.parseLong(m.group(1));
+                            double doa = Double.parseDouble(m.group(2));
+                            int vad = Integer.parseInt(m.group(3));
+                            double level = Double.parseDouble(m.group(4));
+
+                            JSONObject payload = new JSONObject();
+                            payload.put("doa", doa);
+                            payload.put("angleDeg", doa);
+                            payload.put("vad", vad);
+                            payload.put("speaking", vad != 0);
+                            payload.put("level", level);
+                            payload.put("u64TimeStamp", ts);
+                            payload.put("source", "logcat_hal");
+                            mLastAudioDoa = payload;
+
+                            long now = System.currentTimeMillis();
+                            boolean vadChanged = (lastVad != -1 && vad != lastVad);
+                            if (vadChanged || (now - lastEmitMs) >= intervalMs) {
+                                lastEmitMs = now;
+                                lastVad = vad;
+                                emitEvent("AUDIO_DOA", payload);
+                            }
+                        }
                     }
-                    Thread.sleep(intervalMs);
-                } catch (InterruptedException e) {
-                    break;
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                } finally {
+                    if (proc != null) {
+                        try { proc.destroy(); } catch (Throwable ignored) {}
+                    }
+                    mLogcatProc = null;
+                }
+                if (mAudioPolling) {
+                    try { Thread.sleep(1000); } catch (InterruptedException e) { break; }
+                }
             }
         }, "KandaoAudioPoller");
         mAudioPollThread.start();
@@ -197,6 +266,11 @@ public class KandaoHidlSensorBridge {
 
     public synchronized void stopAudioPolling() {
         mAudioPolling = false;
+        Process p = mLogcatProc;
+        if (p != null) {
+            try { p.destroy(); } catch (Throwable ignored) {}
+            mLogcatProc = null;
+        }
         if (mAudioPollThread != null) {
             mAudioPollThread.interrupt();
             mAudioPollThread = null;
@@ -214,6 +288,10 @@ public class KandaoHidlSensorBridge {
             out.put("hidlError", mLastError);
             out.put("callbacksSubscribed", mCallbacksSubscribed);
             out.put("audioPolling", mAudioPolling);
+            out.put("audioSource", mAudioSource);
+            if (mLastAudioDoa != null) {
+                out.put("audioDoa", mLastAudioDoa);
+            }
 
             // Parámetros de AudioManager del sistema (siempre disponibles sin HIDL)
             JSONObject sysAudio = new JSONObject();
