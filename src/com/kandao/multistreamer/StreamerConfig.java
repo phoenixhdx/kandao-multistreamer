@@ -50,6 +50,9 @@ public class StreamerConfig {
     // ADB WiFi (:5555): reactivar automáticamente al iniciar tras un reboot (requiere WRITE_SECURE_SETTINGS)
     public boolean autoRestartAdbOnBoot = true;
 
+    // Rotación hardware GPU por canal (ej. "0:180,2:0,3:90")
+    public String channelRotations = "";
+
     public static StreamerConfig load(Context ctx) {
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         StreamerConfig c = new StreamerConfig();
@@ -81,6 +84,7 @@ public class StreamerConfig {
         c.ntpSyncIntervalSec = prefs.getInt("ntpSyncIntervalSec", c.ntpSyncIntervalSec);
         c.rtcpSrEnabled = prefs.getBoolean("rtcpSrEnabled", c.rtcpSrEnabled);
         c.autoRestartAdbOnBoot = prefs.getBoolean("autoRestartAdbOnBoot", c.autoRestartAdbOnBoot);
+        c.channelRotations = prefs.getString("channelRotations", c.channelRotations);
         c.sanitize();
         return c;
     }
@@ -117,6 +121,7 @@ public class StreamerConfig {
                 .putInt("ntpSyncIntervalSec", ntpSyncIntervalSec)
                 .putBoolean("rtcpSrEnabled", rtcpSrEnabled)
                 .putBoolean("autoRestartAdbOnBoot", autoRestartAdbOnBoot)
+                .putString("channelRotations", channelRotations != null ? channelRotations : "")
                 .apply();
     }
 
@@ -195,6 +200,7 @@ public class StreamerConfig {
         obj.put("ntpSyncIntervalSec", ntpSyncIntervalSec);
         obj.put("rtcpSrEnabled", rtcpSrEnabled);
         obj.put("autoRestartAdbOnBoot", autoRestartAdbOnBoot);
+        obj.put("channelRotations", channelRotations != null ? channelRotations : "");
         return obj;
     }
 
@@ -238,6 +244,43 @@ public class StreamerConfig {
         if (obj.has("ntpSyncIntervalSec")) ntpSyncIntervalSec = obj.optInt("ntpSyncIntervalSec", ntpSyncIntervalSec);
         if (obj.has("rtcpSrEnabled")) rtcpSrEnabled = obj.optBoolean("rtcpSrEnabled", rtcpSrEnabled);
         if (obj.has("autoRestartAdbOnBoot")) autoRestartAdbOnBoot = obj.optBoolean("autoRestartAdbOnBoot", autoRestartAdbOnBoot);
+        if (obj.has("channelRotations")) channelRotations = obj.optString("channelRotations", channelRotations);
         sanitize();
+    }
+
+    public int getChannelRotation(String camId) {
+        if (channelRotations == null || channelRotations.isEmpty() || camId == null) return 0;
+        for (String part : channelRotations.split(",")) {
+            String[] kv = part.trim().split(":");
+            if (kv.length == 2 && camId.equals(kv[0].trim())) {
+                try {
+                    return GlRotationBridge.normalizeRotation(Integer.parseInt(kv[1].trim()));
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        return 0;
+    }
+
+    public void setChannelRotation(String camId, int deg) {
+        if (camId == null || camId.trim().isEmpty()) return;
+        int norm = GlRotationBridge.normalizeRotation(deg);
+        java.util.LinkedHashMap<String, Integer> map = new java.util.LinkedHashMap<>();
+        if (channelRotations != null && !channelRotations.isEmpty()) {
+            for (String part : channelRotations.split(",")) {
+                String[] kv = part.trim().split(":");
+                if (kv.length == 2) {
+                    try {
+                        map.put(kv[0].trim(), GlRotationBridge.normalizeRotation(Integer.parseInt(kv[1].trim())));
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+        }
+        map.put(camId.trim(), norm);
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<String, Integer> e : map.entrySet()) {
+            if (sb.length() > 0) sb.append(",");
+            sb.append(e.getKey()).append(":").append(e.getValue());
+        }
+        channelRotations = sb.toString();
     }
 }

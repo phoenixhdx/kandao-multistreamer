@@ -50,6 +50,7 @@ public class WebServer {
         JSONObject omniExecCv(String command);
         JSONObject omniBeep(int type);
         JSONObject restartAdbDaemon();
+        JSONObject rotateChannel(String cameraId, Integer absoluteRotation, Integer deltaRotation);
         void log(String msg);
     }
 
@@ -211,6 +212,12 @@ public class WebServer {
                 sendText(out, "200 OK", "application/json; charset=utf-8", mController.omniBeep(body.optInt("type", 1)).toString(), false);
             } else if ("POST".equals(method) && "/api/adb/restart".equals(path)) {
                 sendText(out, "200 OK", "application/json; charset=utf-8", mController.restartAdbDaemon().toString(), false);
+            } else if ("POST".equals(method) && "/api/channel/rotate".equals(path)) {
+                JSONObject body = bodyStr.trim().isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
+                String camId = body.optString("cameraId", "all");
+                Integer absRot = body.has("rotation") ? body.optInt("rotation", 0) : null;
+                Integer deltaRot = body.has("delta") ? body.optInt("delta", 90) : null;
+                sendText(out, "200 OK", "application/json; charset=utf-8", mController.rotateChannel(camId, absRot, deltaRot).toString(), false);
             } else if (isGetOrHead && ("/api/sensors".equals(path) || "/api/kandao/state".equals(path))) {
                 sendText(out, "200 OK", "application/json; charset=utf-8", mController.getKandaoControlState().toString(), headOnly);
             } else if (isGetOrHead && "/api/kandao/events".equals(path)) {
@@ -631,10 +638,10 @@ public class WebServer {
                 "  if(!formLoaded&&s.config){const c=s.config;renderCameraPicker(s.availableCameras,c.cameras);document.getElementById('cfgBasePort').value=c.basePort;document.getElementById('cfgRtspPort').value=c.rtspPort||8554;document.getElementById('cfgRes').value=c.resolution;document.getElementById('cfgFormat').value=c.format;document.getElementById('cfgStrategy').value=c.strategy;document.getElementById('cfgBitrate').value=c.bitrateMbps;document.getElementById('cfgFps').value=c.fps;document.getElementById('cfgH264Profile').value=c.h264Profile||'baseline';document.getElementById('cfgBitrateMode').value=c.bitrateMode||'cbr';document.getElementById('cfgIFrame').value=c.iFrameIntervalSec||1;document.getElementById('cfgRtspQueue').value=c.rtspQueueSize||3;document.getElementById('cfgLowLatency').checked=c.lowLatencyMode!==false;document.getElementById('cfgDisableStab').checked=c.disableStabilization!==false;document.getElementById('cfgLockFps').checked=c.lockFpsRange!==false;document.getElementById('cfgAudioEnabled').checked=c.audioEnabled!==false;document.getElementById('cfgAudioRate').value=String(c.audioSampleRate||48000);document.getElementById('cfgAudioCh').value=String(c.audioChannels||1);document.getElementById('cfgAudioBr').value=c.audioBitrateKbps||96;document.getElementById('cfgNtpEnabled').checked=c.ntpEnabled!==false;document.getElementById('cfgNtp').value=c.ntpServer||'pool.ntp.org';document.getElementById('cfgNtpInt').value=c.ntpSyncIntervalSec||60;document.getElementById('cfgRtcpSr').checked=c.rtcpSrEnabled!==false;document.getElementById('cfgAutoAdb').checked=c.autoRestartAdbOnBoot!==false;document.getElementById('cfgName').value=c.serviceName;formLoaded=true;}\n" +
                 "  const g=document.getElementById('channelsGrid');\n" +
                 "  const next=s.channels||[];\n" +
-                "  const changed=next.length!==lastChannels.length||next.some((c,i)=>c.cameraId!==lastChannels[i].cameraId||c.clientConnected!==lastChannels[i].clientConnected||c.rtspUrl!==lastChannels[i].rtspUrl);\n" +
+                "  const changed=next.length!==lastChannels.length||next.some((c,i)=>c.cameraId!==lastChannels[i].cameraId||c.clientConnected!==lastChannels[i].clientConnected||c.rtspUrl!==lastChannels[i].rtspUrl||(c.rotation||0)!==(lastChannels[i].rotation||0));\n" +
                 "  lastChannels=next;\n" +
                 "  if(!lastChannels.length){g.innerHTML='<div class=\"meta\">Sin streams activos. Tocá ▶ Iniciar arriba.</div>';return;}\n" +
-                "  if(changed){g.innerHTML=lastChannels.map(c=>'<div class=\"card\" style=\"background:var(--card2);padding:12px\"><div style=\"display:flex;justify-content:space-between;align-items:center\"><strong>Cámara '+c.cameraId+' <span class=\"meta\">(:'+c.port+')</span></strong><span class=\"pill '+(c.clientConnected?'ok':'')+'\">'+(c.clientConnected?'En uso':'Lista')+'</span></div><img class=\"cam-thumb\" data-base=\"'+c.snapshotUrl+'\" src=\"'+c.snapshotUrl+'?t='+snapTick+'\" alt=\"Cam '+c.cameraId+'\" onerror=\"this.style.opacity=0.25\"><div class=\"cam-url\">'+(c.rtspUrl||c.ffplay)+'</div><div class=\"actions\"><a class=\"btn ok sm\" href=\"'+c.watchUrl+'\" target=\"_blank\">▶ Video</a><a class=\"btn sec sm\" href=\"'+c.snapshotUrl+'\" target=\"_blank\">JPG</a><button class=\"sec sm\" onclick=\"copyText(\\''+(c.rtspUrl||'')+'\\')\">Copiar RTSP</button></div></div>').join('');}\n" +
+                "  if(changed){g.innerHTML=lastChannels.map(c=>'<div class=\"card\" style=\"background:var(--card2);padding:12px\"><div style=\"display:flex;justify-content:space-between;align-items:center\"><strong>Cámara '+c.cameraId+' <span class=\"meta\">(:'+c.port+' · '+(c.rotation||0)+'°)</span></strong><span class=\"pill '+(c.clientConnected?'ok':'')+'\">'+(c.clientConnected?'En uso':'Lista')+'</span></div><img class=\"cam-thumb\" data-base=\"'+c.snapshotUrl+'\" src=\"'+c.snapshotUrl+'?t='+snapTick+'\" alt=\"Cam '+c.cameraId+'\" onerror=\"this.style.opacity=0.25\"><div class=\"cam-url\">'+(c.rtspUrl||c.ffplay)+'</div><div class=\"actions\"><a class=\"btn ok sm\" href=\"'+c.watchUrl+'\" target=\"_blank\">▶ Video</a><a class=\"btn sec sm\" href=\"'+c.snapshotUrl+'\" target=\"_blank\">JPG</a><button class=\"sec sm\" onclick=\"copyText(\\''+(c.rtspUrl||'')+'\\')\">Copiar RTSP</button><button class=\"sec sm\" title=\"Rotar 90° en GPU\" onclick=\"apiPost(\\'/api/channel/rotate\\',{cameraId:\\''+c.cameraId+'\\',delta:90})\">↻ 90°</button><button class=\"sec sm\" title=\"Invertir 180° en GPU\" onclick=\"apiPost(\\'/api/channel/rotate\\',{cameraId:\\''+c.cameraId+'\\',delta:180})\">⇅ 180°</button></div></div>').join('');}\n" +
                 "}\n" +
                 "async function refreshLogs(){const r=await fetch('/api/logs');const j=await r.json();const box=document.getElementById('logsBox');const atBottom=box.scrollTop+box.clientHeight>=box.scrollHeight-25;box.textContent=(j.logs||[]).join('\\n');if(atBottom)box.scrollTop=box.scrollHeight;}\n" +
                 "function refreshAll(){refreshStatus().catch(()=>{});refreshLogs().catch(()=>{});}\n" +

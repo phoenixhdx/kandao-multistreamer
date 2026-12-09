@@ -1264,6 +1264,40 @@ public class MultiStreamService extends Service implements WebServer.Controller,
     }
 
     @Override
+    public JSONObject rotateChannel(String cameraId, Integer absoluteRotation, Integer deltaRotation) {
+        JSONObject out = new JSONObject();
+        try {
+            if (mConfig == null) mConfig = StreamerConfig.load(this);
+            boolean all = cameraId == null || cameraId.trim().isEmpty() || "all".equalsIgnoreCase(cameraId.trim());
+            JSONObject updated = new JSONObject();
+            for (StreamChannel ch : mChannels) {
+                if (!all && !ch.cameraId.equals(cameraId.trim())) continue;
+                int cur = ch.rotationDeg;
+                int next = absoluteRotation != null
+                        ? GlRotationBridge.normalizeRotation(absoluteRotation)
+                        : GlRotationBridge.normalizeRotation(cur + (deltaRotation != null ? deltaRotation : 90));
+                ch.rotationDeg = next;
+                if (ch.glBridge != null) {
+                    ch.glBridge.setRotationDegrees(next);
+                }
+                ch.requestSyncFrame();
+                mConfig.setChannelRotation(ch.cameraId, next);
+                updated.put(ch.cameraId, next);
+                emitLog(ch.tag() + " Rotación GPU actualizada -> " + next + "°");
+            }
+            mConfig.save(this);
+            out.put("ok", true);
+            out.put("rotations", updated);
+        } catch (Exception e) {
+            try {
+                out.put("ok", false);
+                out.put("error", e.getMessage());
+            } catch (Exception ignored) {}
+        }
+        return out;
+    }
+
+    @Override
     public int getRtspQueueSize() {
         return mConfig != null ? mConfig.rtspQueueSize : 3;
     }
@@ -1421,6 +1455,7 @@ public class MultiStreamService extends Service implements WebServer.Controller,
                 c.put("clientConnected", (ch.clientSocket != null && !ch.clientSocket.isClosed()) || !ch.webClients.isEmpty() || rtspClients > 0);
                 c.put("webClients", ch.webClients.size());
                 c.put("rtspClients", rtspClients);
+                c.put("rotation", ch.rotationDeg);
                 chans.put(c);
             }
             obj.put("channels", chans);
@@ -1537,6 +1572,9 @@ public class MultiStreamService extends Service implements WebServer.Controller,
         MediaCodec encoder;
         ImageReader imageReader;
         Surface inputSurface;
+        Surface encoderInputSurface;
+        GlRotationBridge glBridge;
+        volatile int rotationDeg = 0;
 
         ServerSocket serverSocket;
         final Object clientLock = new Object();
@@ -1813,7 +1851,17 @@ public class MultiStreamService extends Service implements WebServer.Controller,
                     basic.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, iFrameSec);
                     encoder.configure(basic, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
                 }
-                inputSurface = encoder.createInputSurface();
+                encoderInputSurface = encoder.createInputSurface();
+                rotationDeg = mConfig != null ? mConfig.getChannelRotation(cameraId) : 0;
+                try {
+                    glBridge = new GlRotationBridge(encoderInputSurface, width, height, rotationDeg);
+                    inputSurface = glBridge.startAndGetCameraSurface(cameraId);
+                    emitLog(tag() + " Rotación GPU OpenGL ES activa (" + rotationDeg + "°)");
+                } catch (Throwable glErr) {
+                    emitLog(tag() + " [!] OpenGL ES rotación no disponible, usando Surface directo: " + glErr.getMessage());
+                    glBridge = null;
+                    inputSurface = encoderInputSurface;
+                }
                 encoder.start();
 
                 Thread pollThread = new Thread(this::pollEncoder, "Encoder-" + cameraId + "-" + port);
@@ -1888,7 +1936,15 @@ public class MultiStreamService extends Service implements WebServer.Controller,
 
         private void requestSyncFrame() {
             try {
-                if (encoder != null) {
+                if (glBridge != null) {
+                try { glBridge.release(); } catch (Exception ignored) {}
+                glBridge = null;
+            }
+            if (encoderInputSurface != null) {
+                try { encoderInputSurface.release(); } catch (Exception ignored) {}
+                encoderInputSurface = null;
+            }
+            if (encoder != null) {
                     Bundle params = new Bundle();
                     params.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
                     encoder.setParameters(params);
@@ -2013,6 +2069,14 @@ public class MultiStreamService extends Service implements WebServer.Controller,
             if (serverSocket != null) {
                 try { serverSocket.close(); } catch (Exception ignored) {}
                 serverSocket = null;
+            }
+            if (glBridge != null) {
+                try { glBridge.release(); } catch (Exception ignored) {}
+                glBridge = null;
+            }
+            if (encoderInputSurface != null) {
+                try { encoderInputSurface.release(); } catch (Exception ignored) {}
+                encoderInputSurface = null;
             }
             if (encoder != null) {
                 try { encoder.stop(); } catch (Exception ignored) {}
