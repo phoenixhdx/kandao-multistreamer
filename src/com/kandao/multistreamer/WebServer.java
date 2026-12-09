@@ -51,6 +51,7 @@ public class WebServer {
         JSONObject omniBeep(int type);
         JSONObject restartAdbDaemon();
         JSONObject rotateChannel(String cameraId, Integer absoluteRotation, Integer deltaRotation);
+        JSONObject getFactoryCalibrationJson();
         void log(String msg);
     }
 
@@ -220,6 +221,8 @@ public class WebServer {
                 sendText(out, "200 OK", "application/json; charset=utf-8", mController.rotateChannel(camId, absRot, deltaRot).toString(), false);
             } else if (isGetOrHead && ("/api/sensors".equals(path) || "/api/kandao/state".equals(path))) {
                 sendText(out, "200 OK", "application/json; charset=utf-8", mController.getKandaoControlState().toString(), headOnly);
+            } else if (isGetOrHead && "/api/kandao/calibration".equals(path)) {
+                sendText(out, "200 OK", "application/json; charset=utf-8", mController.getFactoryCalibrationJson().toString(), headOnly);
             } else if (isGetOrHead && "/api/kandao/events".equals(path)) {
                 JSONObject resp = new JSONObject();
                 JSONArray arr = new JSONArray();

@@ -1298,6 +1298,114 @@ public class MultiStreamService extends Service implements WebServer.Controller,
     }
 
     @Override
+    public JSONObject getFactoryCalibrationJson() {
+        JSONObject out = new JSONObject();
+        final String calibPath = "/vendor/etc/kandaocv/refined.txt";
+        try {
+            java.io.File f = new java.io.File(calibPath);
+            if (!f.exists() || !f.canRead()) {
+                out.put("ok", false);
+                out.put("error", "No se encontró " + calibPath);
+                return out;
+            }
+            java.util.List<String> lines = new java.util.ArrayList<>();
+            try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader(f))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    line = line.trim();
+                    if (line.length() > 80) lines.add(line);
+                }
+            }
+            JSONArray lenses = new JSONArray();
+            double cx1 = 0.5, cy1 = 0.5, roll1 = 0.0, f1 = 870.0;
+            double cx2 = 0.5, cy2 = 0.5, roll2 = 0.0, f2 = 870.0;
+            int sensorW = 5632, sensorH = 2112;
+
+            for (int i = 0; i < lines.size(); i++) {
+                String hex = lines.get(i).substring(1); // skip leading '1'/'2'
+                int len = hex.length() / 2;
+                byte[] raw = new byte[len];
+                for (int b = 0; b < len; b++) {
+                    raw[b] = (byte) Integer.parseInt(hex.substring(b * 2, b * 2 + 2), 16);
+                }
+                if (raw.length < 96) continue;
+                java.nio.ByteBuffer bb = java.nio.ByteBuffer.wrap(raw).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                int camIdx = raw[15] & 0xFF;
+                sensorW = bb.getInt(16);
+                sensorH = bb.getInt(20);
+                double lensW = sensorW / 2.0;
+                double lensH = sensorH;
+                float focal = bb.getFloat(24);
+                float cxRaw = bb.getFloat(28);
+                float cyRaw = bb.getFloat(32);
+                float k1 = bb.getFloat(36);
+                float k2 = bb.getFloat(40);
+                float r00 = bb.getFloat(52);
+                float r01 = bb.getFloat(56);
+                float r10 = bb.getFloat(64);
+                float r11 = bb.getFloat(68);
+                double cxLocal = (camIdx == 0) ? cxRaw : (cxRaw - lensW);
+                double cxNorm = cxLocal / lensW;
+                double cyNorm43 = cyRaw / lensH;
+                // Sensor 4:3 (2816x2112) recortado centrado a 16:9 (2816x1584)
+                double cyNorm169 = 0.5 + (cyNorm43 - 0.5) * (lensH / (lensW * 9.0 / 16.0));
+                double rollDeg = Math.toDegrees(Math.atan2(r01, Math.abs(r00) > 1e-4 ? Math.abs(r00) : 1.0));
+
+                JSONObject lo = new JSONObject();
+                lo.put("index", camIdx);
+                lo.put("focalPx", Math.round(focal * 100.0) / 100.0);
+                lo.put("cxPx", Math.round(cxLocal * 100.0) / 100.0);
+                lo.put("cyPx", Math.round(cyRaw * 100.0) / 100.0);
+                lo.put("cxNorm", Math.round(cxNorm * 10000.0) / 10000.0);
+                lo.put("cyNorm", Math.round(cyNorm169 * 10000.0) / 10000.0);
+                lo.put("k1", Math.round(k1 * 100000.0) / 100000.0);
+                lo.put("k2", Math.round(k2 * 100000.0) / 100000.0);
+                lo.put("rollDeg", Math.round(rollDeg * 100.0) / 100.0);
+                lenses.put(lo);
+
+                if (camIdx == 0) {
+                    cx1 = cxNorm; cy1 = cyNorm169; roll1 = rollDeg; f1 = focal;
+                } else if (camIdx == 1) {
+                    cx2 = cxNorm; cy2 = cyNorm169; roll2 = rollDeg; f2 = focal;
+                }
+            }
+
+            // Radio normalizado al ancho (1920) y FOV recomendado para las dos lentes de fábrica
+            double r1 = 0.485;
+            double r2 = 0.485 * (f2 / Math.max(100.0, f1));
+            r2 = Math.max(0.40, Math.min(0.55, r2));
+
+            JSONObject rec = new JSONObject();
+            rec.put("cx1", Math.round(cx1 * 10000.0) / 10000.0);
+            rec.put("cy1", Math.round(cy1 * 10000.0) / 10000.0);
+            rec.put("r1", Math.round(r1 * 10000.0) / 10000.0);
+            rec.put("roll1Deg", Math.round(roll1 * 100.0) / 100.0);
+            rec.put("cx2", Math.round(cx2 * 10000.0) / 10000.0);
+            rec.put("cy2", Math.round(cy2 * 10000.0) / 10000.0);
+            rec.put("r2", Math.round(r2 * 10000.0) / 10000.0);
+            rec.put("roll2Deg", Math.round(roll2 * 100.0) / 100.0);
+            rec.put("fovDeg", 205.0);
+            rec.put("cropTop", 0.28);
+            rec.put("cropBottom", 0.28);
+            rec.put("outWidth", 1920);
+            rec.put("outHeight", 540);
+
+            out.put("ok", lenses.length() >= 2);
+            out.put("source", calibPath);
+            out.put("sensorWidth", sensorW);
+            out.put("sensorHeight", sensorH);
+            out.put("lenses", lenses);
+            out.put("recommended", rec);
+        } catch (Exception e) {
+            try {
+                out.put("ok", false);
+                out.put("error", e.getMessage());
+            } catch (Exception ignored) {}
+        }
+        return out;
+    }
+
+    @Override
     public int getRtspQueueSize() {
         return mConfig != null ? mConfig.rtspQueueSize : 3;
     }
