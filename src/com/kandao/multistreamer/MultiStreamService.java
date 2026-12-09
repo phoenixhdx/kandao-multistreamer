@@ -1936,15 +1936,7 @@ public class MultiStreamService extends Service implements WebServer.Controller,
 
         private void requestSyncFrame() {
             try {
-                if (glBridge != null) {
-                try { glBridge.release(); } catch (Exception ignored) {}
-                glBridge = null;
-            }
-            if (encoderInputSurface != null) {
-                try { encoderInputSurface.release(); } catch (Exception ignored) {}
-                encoderInputSurface = null;
-            }
-            if (encoder != null) {
+                if (encoder != null) {
                     Bundle params = new Bundle();
                     params.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
                     encoder.setParameters(params);

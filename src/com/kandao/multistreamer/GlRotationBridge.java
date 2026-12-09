@@ -218,6 +218,10 @@ public class GlRotationBridge {
     private void onFrameAvailable() {
         if (mReleased || mSurfaceTexture == null) return;
         try {
+            if (!EGL14.eglMakeCurrent(mEglDisplay, mEglSurface, mEglSurface, mEglContext)) {
+                android.util.Log.e("GlRotationBridge", "eglMakeCurrent failed: 0x" + Integer.toHexString(EGL14.eglGetError()));
+                return;
+            }
             mSurfaceTexture.updateTexImage();
             mSurfaceTexture.getTransformMatrix(mStMatrix);
 
@@ -250,8 +254,12 @@ public class GlRotationBridge {
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
 
             EGLExt.eglPresentationTimeANDROID(mEglDisplay, mEglSurface, mSurfaceTexture.getTimestamp());
-            EGL14.eglSwapBuffers(mEglDisplay, mEglSurface);
-        } catch (Throwable ignored) {}
+            if (!EGL14.eglSwapBuffers(mEglDisplay, mEglSurface)) {
+                android.util.Log.e("GlRotationBridge", "eglSwapBuffers failed: 0x" + Integer.toHexString(EGL14.eglGetError()));
+            }
+        } catch (Throwable t) {
+            android.util.Log.e("GlRotationBridge", "onFrameAvailable error", t);
+        }
     }
 
     public void release() {
@@ -309,7 +317,7 @@ public class GlRotationBridge {
                     EGL14.eglDestroyContext(mEglDisplay, mEglContext);
                     mEglContext = EGL14.EGL_NO_CONTEXT;
                 }
-                EGL14.eglTerminate(mEglDisplay);
+                // Nota: NO llamar eglTerminate(EGL_DEFAULT_DISPLAY), es compartido por todos los canales del proceso.
                 mEglDisplay = EGL14.EGL_NO_DISPLAY;
             }
         } catch (Throwable ignored) {}
