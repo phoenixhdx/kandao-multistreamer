@@ -33,6 +33,7 @@ import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.provider.Settings;
 import android.util.Log;
 import android.util.Range;
 import android.view.Surface;
@@ -275,6 +276,13 @@ public class MultiStreamService extends Service implements WebServer.Controller,
         final String strategy = mConfig.strategy;
         final String format = mConfig.format;
         int delayMs = intent != null ? intent.getIntExtra(EXTRA_DELAY_MS, 0) : 0;
+
+        if (delayMs > 0 && mConfig.autoRestartAdbOnBoot) {
+            new Thread(() -> {
+                try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
+                restartAdbDaemon();
+            }, "AdbBootRestarter").start();
+        }
 
         startForeground(NOTIFICATION_ID, buildNotification("Web :" + mConfig.webPort + " | Iniciando streams..."));
 
@@ -1228,6 +1236,31 @@ public class MultiStreamService extends Service implements WebServer.Controller,
     @Override
     public JSONObject omniBeep(int type) {
         return mOmniClient != null ? mOmniClient.beep(type) : new JSONObject();
+    }
+
+    @Override
+    public JSONObject restartAdbDaemon() {
+        JSONObject out = new JSONObject();
+        try {
+            Settings.Global.putInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0);
+            Thread.sleep(700);
+            Settings.Global.putInt(getContentResolver(), Settings.Global.ADB_ENABLED, 1);
+            emitLog("[+] ADB reactivado vía Settings.Global.ADB_ENABLED (puerto :5555)");
+            out.put("ok", true);
+            out.put("message", "ADB reiniciado (Settings.Global.ADB_ENABLED)");
+        } catch (SecurityException se) {
+            emitLog("[!] Sin permiso WRITE_SECURE_SETTINGS para reiniciar ADB (otorgalo con: adb shell pm grant com.kandao.multistreamer android.permission.WRITE_SECURE_SETTINGS)");
+            try {
+                out.put("ok", false);
+                out.put("error", "Falta permiso WRITE_SECURE_SETTINGS");
+            } catch (Exception ignored) {}
+        } catch (Throwable t) {
+            try {
+                out.put("ok", false);
+                out.put("error", t.getMessage());
+            } catch (Exception ignored) {}
+        }
+        return out;
     }
 
     @Override

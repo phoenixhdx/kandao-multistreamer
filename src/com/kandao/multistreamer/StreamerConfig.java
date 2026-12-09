@@ -47,6 +47,9 @@ public class StreamerConfig {
     public int ntpSyncIntervalSec = 60;     // 10..3600 s
     public boolean rtcpSrEnabled = true;
 
+    // ADB WiFi (:5555): reactivar automáticamente al iniciar tras un reboot (requiere WRITE_SECURE_SETTINGS)
+    public boolean autoRestartAdbOnBoot = true;
+
     public static StreamerConfig load(Context ctx) {
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         StreamerConfig c = new StreamerConfig();
@@ -77,6 +80,7 @@ public class StreamerConfig {
         c.ntpServer = prefs.getString("ntpServer", c.ntpServer);
         c.ntpSyncIntervalSec = prefs.getInt("ntpSyncIntervalSec", c.ntpSyncIntervalSec);
         c.rtcpSrEnabled = prefs.getBoolean("rtcpSrEnabled", c.rtcpSrEnabled);
+        c.autoRestartAdbOnBoot = prefs.getBoolean("autoRestartAdbOnBoot", c.autoRestartAdbOnBoot);
         c.sanitize();
         return c;
     }
@@ -112,6 +116,7 @@ public class StreamerConfig {
                 .putString("ntpServer", ntpServer)
                 .putInt("ntpSyncIntervalSec", ntpSyncIntervalSec)
                 .putBoolean("rtcpSrEnabled", rtcpSrEnabled)
+                .putBoolean("autoRestartAdbOnBoot", autoRestartAdbOnBoot)
                 .apply();
     }
 
@@ -189,6 +194,7 @@ public class StreamerConfig {
         obj.put("ntpServer", ntpServer);
         obj.put("ntpSyncIntervalSec", ntpSyncIntervalSec);
         obj.put("rtcpSrEnabled", rtcpSrEnabled);
+        obj.put("autoRestartAdbOnBoot", autoRestartAdbOnBoot);
         return obj;
     }
 
@@ -231,6 +237,7 @@ public class StreamerConfig {
         if (obj.has("ntpServer")) ntpServer = obj.optString("ntpServer", ntpServer);
         if (obj.has("ntpSyncIntervalSec")) ntpSyncIntervalSec = obj.optInt("ntpSyncIntervalSec", ntpSyncIntervalSec);
         if (obj.has("rtcpSrEnabled")) rtcpSrEnabled = obj.optBoolean("rtcpSrEnabled", rtcpSrEnabled);
+        if (obj.has("autoRestartAdbOnBoot")) autoRestartAdbOnBoot = obj.optBoolean("autoRestartAdbOnBoot", autoRestartAdbOnBoot);
         sanitize();
     }
 }

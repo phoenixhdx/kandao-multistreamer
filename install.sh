@@ -17,6 +17,7 @@ fi
 echo "[1/3] Instalando APK en el dispositivo ADB..."
 adb "${ADB_ARGS[@]}" install -r -g "${APK_PATH}"
 adb "${ADB_ARGS[@]}" shell pm grant com.kandao.multistreamer android.permission.READ_LOGS 2>/dev/null || true
+adb "${ADB_ARGS[@]}" shell pm grant com.kandao.multistreamer android.permission.WRITE_SECURE_SETTINGS 2>/dev/null || true
 
 echo "[2/3] Iniciando servicio MultiStreamService..."
 adb "${ADB_ARGS[@]}" shell am start-foreground-service \
