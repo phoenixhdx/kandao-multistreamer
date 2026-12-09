@@ -75,6 +75,7 @@ public class RtspServer {
         long rtpOctetCount = 0;
         long lastRtcpSrMs = 0;
         long rtpBasePtsUs = -1;
+        long lastVideoTsUs = -1;
         long rtpBaseRandom = (new Random().nextInt() & 0x7FFFFFFFL);
 
         final int audioSsrc = new Random().nextInt();
@@ -84,6 +85,7 @@ public class RtspServer {
         long audioOctetCount = 0;
         long lastAudioRtcpSrMs = 0;
         long audioBasePtsUs = -1;
+        long lastAudioTsUs = -1;
         long audioBaseRandom = (new Random().nextInt() & 0x7FFFFFFFL);
 
         volatile boolean playing = false;
@@ -426,19 +428,25 @@ public class RtspServer {
                 RtspClient.FrameItem item = client.queue.poll(2, TimeUnit.SECONDS);
                 if (item == null) continue;
 
-                long ptsUs = item.ptsUs > 0 ? item.ptsUs : (System.nanoTime() / 1000L);
+                // Usar captureNtpUs (reloj monotónico anclado a NTP) como fuente única de verdad
+                // tanto para rtpTimestamp (90 kHz) como para RTCP Sender Report (RFC 3550),
+                // evitando deriva o saltos del presentationTimeUs interno de MediaCodec.
+                long tsUs = item.captureNtpUs > 0 ? item.captureNtpUs : (System.nanoTime() / 1000L);
                 if (client.rtpBasePtsUs < 0) {
-                    client.rtpBasePtsUs = ptsUs;
+                    client.rtpBasePtsUs = tsUs;
+                } else if (tsUs <= client.lastVideoTsUs) {
+                    tsUs = client.lastVideoTsUs + 1000L;
                 }
-                long relUs = Math.max(0L, ptsUs - client.rtpBasePtsUs);
+                client.lastVideoTsUs = tsUs;
+                long relUs = tsUs - client.rtpBasePtsUs;
                 client.rtpTimestamp = (client.rtpBaseRandom + ((relUs * 90L) / 1000L)) & 0xFFFFFFFFL;
 
-                // Emitir RTCP Sender Report (RFC 3550) con timestamp NTP de 64 bits al iniciar y cada 1.5s
-                long nowMs = System.currentTimeMillis();
-                if (mProvider.isRtcpSrEnabled() && (client.lastRtcpSrMs == 0 || (nowMs - client.lastRtcpSrMs) >= 1500)) {
+                // Emitir RTCP Sender Report (RFC 3550) con timestamp NTP de 64 bits al iniciar y cada 1s
+                long nowMs = android.os.SystemClock.elapsedRealtime();
+                if (mProvider.isRtcpSrEnabled() && (client.lastRtcpSrMs == 0 || (nowMs - client.lastRtcpSrMs) >= 1000)) {
                     sendRtcpSenderReport(client.tcpOut, client.videoTcp, client.videoInterleavedCh + 1,
                             client.videoUdpSocket, client.udpAddr, client.videoUdpPort + 1,
-                            client.ssrc, item.captureNtpUs, client.rtpTimestamp,
+                            client.ssrc, tsUs, client.rtpTimestamp,
                             client.rtpPacketCount, client.rtpOctetCount);
                     client.lastRtcpSrMs = nowMs;
                 }
@@ -475,18 +483,22 @@ public class RtspServer {
                 RtspClient.AudioItem item = client.audioQueue.poll(2, TimeUnit.SECONDS);
                 if (item == null) continue;
 
-                long ptsUs = item.ptsUs > 0 ? item.ptsUs : (System.nanoTime() / 1000L);
+                // Misma base NTP monotónica que video para sincronización exacta A/V vía RTCP SR
+                long tsUs = item.captureNtpUs > 0 ? item.captureNtpUs : (System.nanoTime() / 1000L);
                 if (client.audioBasePtsUs < 0) {
-                    client.audioBasePtsUs = ptsUs;
+                    client.audioBasePtsUs = tsUs;
+                } else if (tsUs <= client.lastAudioTsUs) {
+                    tsUs = client.lastAudioTsUs + 1000L;
                 }
-                long relUs = Math.max(0L, ptsUs - client.audioBasePtsUs);
+                client.lastAudioTsUs = tsUs;
+                long relUs = tsUs - client.audioBasePtsUs;
                 client.audioRtpTimestamp = (client.audioBaseRandom + ((relUs * sampleRate) / 1_000_000L)) & 0xFFFFFFFFL;
 
-                long nowMs = System.currentTimeMillis();
-                if (mProvider.isRtcpSrEnabled() && (client.lastAudioRtcpSrMs == 0 || (nowMs - client.lastAudioRtcpSrMs) >= 1500)) {
+                long nowMs = android.os.SystemClock.elapsedRealtime();
+                if (mProvider.isRtcpSrEnabled() && (client.lastAudioRtcpSrMs == 0 || (nowMs - client.lastAudioRtcpSrMs) >= 1000)) {
                     sendRtcpSenderReport(client.tcpOut, client.audioTcp, client.audioInterleavedCh + 1,
                             client.audioUdpSocket, client.udpAddr, client.audioUdpPort + 1,
-                            client.audioSsrc, item.captureNtpUs, client.audioRtpTimestamp,
+                            client.audioSsrc, tsUs, client.audioRtpTimestamp,
                             client.audioPacketCount, client.audioOctetCount);
                     client.lastAudioRtcpSrMs = nowMs;
                 }
