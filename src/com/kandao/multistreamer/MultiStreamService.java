@@ -1270,6 +1270,7 @@ public class MultiStreamService extends Service implements WebServer.Controller,
             if (mConfig == null) mConfig = StreamerConfig.load(this);
             boolean all = cameraId == null || cameraId.trim().isEmpty() || "all".equalsIgnoreCase(cameraId.trim());
             JSONObject updated = new JSONObject();
+            boolean needsRestart = false;
             for (StreamChannel ch : mChannels) {
                 if (!all && !ch.cameraId.equals(cameraId.trim())) continue;
                 int cur = ch.rotationDeg;
@@ -1277,16 +1278,24 @@ public class MultiStreamService extends Service implements WebServer.Controller,
                         ? GlRotationBridge.normalizeRotation(absoluteRotation)
                         : GlRotationBridge.normalizeRotation(cur + (deltaRotation != null ? deltaRotation : 90));
                 ch.rotationDeg = next;
-                if (ch.glBridge != null) {
+                if (next != 0 && ch.glBridge == null) {
+                    needsRestart = true;
+                } else if (next == 0 && ch.glBridge != null) {
+                    needsRestart = true;
+                } else if (ch.glBridge != null) {
                     ch.glBridge.setRotationDegrees(next);
+                    ch.requestSyncFrame();
                 }
-                ch.requestSyncFrame();
                 mConfig.setChannelRotation(ch.cameraId, next);
                 updated.put(ch.cameraId, next);
-                emitLog(ch.tag() + " Rotación GPU actualizada -> " + next + "°");
+                emitLog(ch.tag() + " Rotación actualizada -> " + next + "°" + (needsRestart ? " (reiniciando pipeline)" : ""));
             }
             mConfig.save(this);
+            if (needsRestart) {
+                requestStart();
+            }
             out.put("ok", true);
+            out.put("restarted", needsRestart);
             out.put("rotations", updated);
         } catch (Exception e) {
             try {
@@ -1961,14 +1970,20 @@ public class MultiStreamService extends Service implements WebServer.Controller,
                 }
                 encoderInputSurface = encoder.createInputSurface();
                 rotationDeg = mConfig != null ? mConfig.getChannelRotation(cameraId) : 0;
-                try {
-                    glBridge = new GlRotationBridge(encoderInputSurface, width, height, rotationDeg);
-                    inputSurface = glBridge.startAndGetCameraSurface(cameraId);
-                    emitLog(tag() + " Rotación GPU OpenGL ES activa (" + rotationDeg + "°)");
-                } catch (Throwable glErr) {
-                    emitLog(tag() + " [!] OpenGL ES rotación no disponible, usando Surface directo: " + glErr.getMessage());
+                if (rotationDeg != 0) {
+                    try {
+                        glBridge = new GlRotationBridge(encoderInputSurface, width, height, rotationDeg);
+                        inputSurface = glBridge.startAndGetCameraSurface(cameraId);
+                        emitLog(tag() + " Rotación GPU OpenGL ES activa (" + rotationDeg + "°)");
+                    } catch (Throwable glErr) {
+                        emitLog(tag() + " [!] OpenGL ES rotación no disponible, usando Surface directo: " + glErr.getMessage());
+                        glBridge = null;
+                        inputSurface = encoderInputSurface;
+                    }
+                } else {
                     glBridge = null;
                     inputSurface = encoderInputSurface;
+                    emitLog(tag() + " Surface hardware directo al encoder (0°, zero-copy)");
                 }
                 encoder.start();
 
